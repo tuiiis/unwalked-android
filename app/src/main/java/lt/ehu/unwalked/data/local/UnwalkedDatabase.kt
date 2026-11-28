@@ -1,14 +1,16 @@
 package lt.ehu.unwalked.data.local
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [PointEntity::class, CellEntity::class, StayEntity::class, HiddenPlaceEntity::class, FeedbackOutboxEntity::class],
-    version = 1,
+    entities = [PointEntity::class, CellEntity::class, StayEntity::class, HiddenPlaceEntity::class, FeedbackOutboxEntity::class, PendingVisitEntity::class],
+    version = 2,
     exportSchema = true,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
 abstract class UnwalkedDatabase : RoomDatabase() {
     abstract fun tracks(): TrackDao

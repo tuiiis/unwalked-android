@@ -45,7 +45,7 @@ flowchart LR
 4. The user narrows the list with the search field, a category chip or the sort order
 5. "Not now" hides the place for 90 days with a five second Undo
 6. Tapping a place opens its preview: the name in the search field at the top, the place on the map with the user's walks, its photo and the reason it was suggested. Back returns to the list. "Build a route here" plans a walking route from the current position to the place
-7. If the user agreed to help the study, each tap sends anonymous feedback. Feedback that cannot be sent waits in an outbox and is retried with the same id
+7. If the user agreed to help the study, each tap sends anonymous feedback with the place's novelty levels, and a later stop at an opened place sends a visit. Feedback that cannot be sent waits in an outbox and is retried with the same id. The details are in [Study analytics](study-analytics.md)
 
 ## S3. Walk of a set length
 

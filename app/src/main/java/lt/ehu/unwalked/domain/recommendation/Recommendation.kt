@@ -16,6 +16,7 @@ data class Recommendation(
     val walkingMinutes: Int,
     val hook: Hook,
     val timesPassed: Int = 0,
+    val novelty: Novelty = Novelty.Unknown,
 ) {
     val reason: String get() = when (hook) {
         Hook.Overlooked -> "You have walked past it $timesPassed times"

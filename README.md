@@ -33,6 +33,7 @@ By default the app talks to a backend on the host machine at `http://10.0.2.2:18
 | Architecture, modules, state, navigation, map, photos | [docs/architecture.md](docs/architecture.md) |
 | User flows and navigation diagram | [docs/user-flows.md](docs/user-flows.md) |
 | Tech stack and why | [docs/tech-stack.md](docs/tech-stack.md) |
+| What the optional study analytics sends | [docs/study-analytics.md](docs/study-analytics.md) |
 | API the app uses | [Backend API docs](https://github.com/tuiiis/unwalked-backend/tree/main/docs/api), client side in `core/network` |
 
 ## Project layout

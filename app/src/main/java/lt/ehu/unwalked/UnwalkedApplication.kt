@@ -22,6 +22,7 @@ class UnwalkedApplication : Application() {
         MapLibre.getInstance(this)
         scope.launch {
             container.history.applyRetention(container.preferences.retention.value.days)
+            container.feedback.checkVisits(container.history.stays())
             container.feedback.flush()
         }
         scope.launch {

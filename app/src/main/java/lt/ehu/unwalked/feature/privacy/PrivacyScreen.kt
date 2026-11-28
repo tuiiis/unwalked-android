@@ -95,7 +95,7 @@ fun PrivacyScreen(state: PrivacyUiState, online: Boolean, actions: PrivacyAction
         SectionTitle("Study")
         SwitchRow(
             "Help the study",
-            "Send anonymous reactions to recommendations: the type, whether you opened it or chose Not now, and the place category. Never your location.",
+            "Send anonymous reactions to recommendations: whether you opened a place, chose Not now or later went there, its category and how new it was for you as low, medium or high. Never your location.",
             state.studyConsent,
             actions.onStudyConsent,
         )

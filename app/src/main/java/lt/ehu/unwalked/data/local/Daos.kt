@@ -116,5 +116,23 @@ interface FeedbackOutboxDao {
     suspend fun remove(eventId: String)
 
     @Query("DELETE FROM feedback_outbox")
-    suspend fun clear()
+    suspend fun clearEvents()
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun awaitVisit(entry: PendingVisitEntity)
+
+    @Query("SELECT * FROM pending_visit")
+    suspend fun pendingVisits(): List<PendingVisitEntity>
+
+    @Query("DELETE FROM pending_visit WHERE placeId IN (:placeIds)")
+    suspend fun removeVisits(placeIds: List<Long>)
+
+    @Query("DELETE FROM pending_visit")
+    suspend fun clearVisits()
+
+    @Transaction
+    suspend fun clear() {
+        clearEvents()
+        clearVisits()
+    }
 }

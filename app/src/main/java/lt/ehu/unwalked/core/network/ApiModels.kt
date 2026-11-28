@@ -33,6 +33,15 @@ data class FeedbackRequest(
     val recommendationType: String,
     val action: String,
     val category: String? = null,
+    val novelty: NoveltyRequest? = null,
+)
+
+@Serializable
+data class NoveltyRequest(
+    val distance: String? = null,
+    val area: String? = null,
+    val recency: String? = null,
+    val category: String? = null,
 )
 
 @Serializable

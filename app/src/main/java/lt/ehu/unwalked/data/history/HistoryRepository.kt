@@ -14,12 +14,19 @@ import lt.ehu.unwalked.data.local.TrackDao
 import lt.ehu.unwalked.domain.recommendation.Habits
 import lt.ehu.unwalked.domain.recommendation.HabitualPoint
 import lt.ehu.unwalked.domain.recommendation.HabitualSource
+import lt.ehu.unwalked.domain.recommendation.NoveltyHistory
+import lt.ehu.unwalked.domain.recommendation.NoveltyScorer
+import lt.ehu.unwalked.domain.recommendation.NoveltySource
+import lt.ehu.unwalked.domain.recommendation.PlaceCandidate
+import lt.ehu.unwalked.domain.recommendation.Recommendation
 import lt.ehu.unwalked.domain.recommendation.UsualCells
+import lt.ehu.unwalked.domain.recommendation.VisitedCell
 import lt.ehu.unwalked.domain.stats.CellVisit
 import lt.ehu.unwalked.domain.stats.StayVisit
 import lt.ehu.unwalked.domain.stats.TimedPoint
 import lt.ehu.unwalked.domain.tracking.Fix
 import lt.ehu.unwalked.domain.tracking.GpxParser
+import lt.ehu.unwalked.domain.tracking.Stay
 import lt.ehu.unwalked.domain.tracking.Streak
 import lt.ehu.unwalked.domain.tracking.Streaks
 import org.json.JSONArray
@@ -30,7 +37,8 @@ class HistoryRepository(
     private val dao: TrackDao,
     private val h3: H3Core,
     private val transaction: suspend (suspend () -> Unit) -> Unit = { it() },
-) : HabitualSource {
+) : HabitualSource,
+    NoveltySource {
     val cells: Flow<List<CellEntity>> = dao.cells(Cells.RESOLUTION)
 
     val lastLiveFix: Flow<Long?> = dao.lastLiveFix()
@@ -56,6 +64,24 @@ class HistoryRepository(
             .ifEmpty { cells.associate { it.h3 to it.passes } }
         val centres = usual.map { (cell, walks) -> h3.cellToLatLng(cell).let { centre -> HabitualPoint(centre.lat, centre.lng, walks) } }
         Habits(cells.map { it.h3 }.toSet(), usual, centres)
+    }
+
+    override suspend fun withNovelty(recommendations: List<Recommendation>, places: List<PlaceCandidate>, now: Long): List<Recommendation> =
+        withContext(Dispatchers.Default) {
+            val history = NoveltyHistory(
+                dao.cellsNow(Cells.RESOLUTION).map { VisitedCell(it.h3, it.lastSeen) },
+                dao.staysNow().map { HabitualPoint(it.lat, it.lon) },
+            )
+            val scorer = NoveltyScorer(
+                areaOf = { h3.cellToParent(it, Cells.QUERY_RESOLUTION) },
+                areasAround = { h3.gridDisk(it, 1).toSet() },
+                cellsPerArea = Cells.CELLS_PER_QUERY_AREA,
+            )
+            scorer.score(recommendations, places, history, now)
+        }
+
+    suspend fun stays(): List<Stay> = withContext(Dispatchers.IO) {
+        dao.staysNow().map { Stay(it.start, it.end, it.lat, it.lon, it.points) }
     }
 
     suspend fun streaks(since: Long): List<Streak> = withContext(Dispatchers.Default) {

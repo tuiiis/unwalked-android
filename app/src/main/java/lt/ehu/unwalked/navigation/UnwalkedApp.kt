@@ -238,6 +238,8 @@ private fun MainFlow(container: AppContainer) {
                         RecommendationEngine(),
                         container.errors,
                         since = { container.shownSince.value },
+                        novelty = container.history,
+                        checkVisits = { container.feedback.checkVisits(container.history.stays()) },
                     )
                 }
                 val state by vm.state.collectAsStateWithLifecycle()

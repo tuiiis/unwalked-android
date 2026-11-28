@@ -18,6 +18,7 @@ import lt.ehu.unwalked.data.places.PlacesRepository
 import lt.ehu.unwalked.domain.recommendation.CandidateCells
 import lt.ehu.unwalked.domain.recommendation.CategoryGroup
 import lt.ehu.unwalked.domain.recommendation.HabitualSource
+import lt.ehu.unwalked.domain.recommendation.NoveltySource
 import lt.ehu.unwalked.domain.recommendation.Recommendation
 import lt.ehu.unwalked.domain.recommendation.RecommendationEngine
 import lt.ehu.unwalked.domain.recommendation.SortOrder
@@ -48,6 +49,8 @@ class DiscoverViewModel(
     private val errors: ErrorReporter,
     private val now: () -> Long = System::currentTimeMillis,
     private val since: () -> Long = { 0L },
+    private val novelty: NoveltySource = NoveltySource.None,
+    private val checkVisits: suspend () -> Unit = {},
 ) : ViewModel() {
     private val query = MutableStateFlow("")
     private val group = MutableStateFlow(CategoryGroup.All)
@@ -82,6 +85,7 @@ class DiscoverViewModel(
     fun load(radiusMetres: Double = RecommendationEngine.MAX_METRES_FROM_USUAL) {
         loaded.value = DiscoverContent.Loading
         viewModelScope.launch {
+            checkVisits()
             val habits = habitual.habitual(since())
             if (habits.visited.isEmpty()) {
                 loaded.value = DiscoverContent.NoHistory
@@ -91,7 +95,8 @@ class DiscoverViewModel(
             places.prepareAreas(cells) { loaded.value = DiscoverContent.LoadingArea }
             when (val result = places.inCells(cells, LIMIT)) {
                 is Outcome.Success -> {
-                    all.value = engine.rank(result.value, habits.visited, habits.centres, emptySet(), radiusMetres)
+                    val ranked = engine.rank(result.value, habits.visited, habits.centres, emptySet(), radiusMetres)
+                    all.value = novelty.withNovelty(ranked, result.value, now())
                     loaded.value = DiscoverContent.Ready(emptyList(), 0, radiusMetres)
                 }
 
@@ -119,7 +124,7 @@ class DiscoverViewModel(
         viewModelScope.launch {
             hidden.hide(HiddenPlaceEntity(item.place.id, now() + HIDE_MILLIS))
             justHidden.value = item
-            feedback.record(TYPE, FeedbackAction.Dismissed, item.place.category)
+            feedback.record(TYPE, FeedbackAction.Dismissed, item.place.category, item.novelty)
         }
     }
 
@@ -134,7 +139,7 @@ class DiscoverViewModel(
     }
 
     fun go(item: Recommendation) {
-        viewModelScope.launch { feedback.record(TYPE, FeedbackAction.Accepted, item.place.category) }
+        viewModelScope.launch { feedback.accepted(TYPE, item) }
     }
 
     companion object {

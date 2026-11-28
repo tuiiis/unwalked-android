@@ -20,6 +20,7 @@ import lt.ehu.unwalked.data.local.FeedbackOutboxDao
 import lt.ehu.unwalked.data.local.FeedbackOutboxEntity
 import lt.ehu.unwalked.data.local.HiddenPlaceDao
 import lt.ehu.unwalked.data.local.HiddenPlaceEntity
+import lt.ehu.unwalked.data.local.PendingVisitEntity
 import lt.ehu.unwalked.data.places.PlacesRepository
 import lt.ehu.unwalked.domain.recommendation.Habits
 import lt.ehu.unwalked.domain.recommendation.HabitualPoint
@@ -65,7 +66,16 @@ class FakeOutboxDao : FeedbackOutboxDao {
     override suspend fun remove(eventId: String) {
         entries.remove(eventId)
     }
-    override suspend fun clear() = entries.clear()
+    override suspend fun clearEvents() = entries.clear()
+    val visits = linkedMapOf<Long, PendingVisitEntity>()
+    override suspend fun awaitVisit(entry: PendingVisitEntity) {
+        visits[entry.placeId] = entry
+    }
+    override suspend fun pendingVisits() = visits.values.toList()
+    override suspend fun removeVisits(placeIds: List<Long>) {
+        placeIds.forEach { visits.remove(it) }
+    }
+    override suspend fun clearVisits() = visits.clear()
 }
 
 class FakeApi(var feedbackCode: Int = 201, var failWith: Exception? = null) : UnwalkedApi {
