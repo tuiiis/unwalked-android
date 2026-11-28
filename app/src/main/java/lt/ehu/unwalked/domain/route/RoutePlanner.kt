@@ -5,8 +5,13 @@ import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
+import lt.ehu.unwalked.domain.tracking.GeoMath.EARTH_RADIUS_METERS
 
-data class LatLon(val lat: Double, val lon: Double)
+data class LatLon(val lat: Double, val lon: Double) {
+    companion object {
+        val VILNIUS = LatLon(54.6872, 25.2797)
+    }
+}
 
 enum class RouteShape(val label: String) { Loop("Loop"), OneWay("Different end point") }
 
@@ -49,10 +54,9 @@ class RoutePlanner(private val detourFactor: Double = 1.25) {
     }
 
     companion object {
-        private const val EARTH_RADIUS = 6_371_008.8
 
         fun destination(from: LatLon, bearingDegrees: Double, metres: Double): LatLon {
-            val angular = metres / EARTH_RADIUS
+            val angular = metres / EARTH_RADIUS_METERS
             val bearing = Math.toRadians(bearingDegrees)
             val lat1 = Math.toRadians(from.lat)
             val lon1 = Math.toRadians(from.lon)

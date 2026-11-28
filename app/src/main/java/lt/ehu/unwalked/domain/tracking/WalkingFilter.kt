@@ -22,13 +22,13 @@ object WalkingFilter {
     private fun walkable(a: Fix, b: Fix): Boolean {
         val seconds = (b.time - a.time) / 1000.0
         if (seconds <= 0 || seconds > MAX_GAP_SECONDS) return false
-        return GeoMath.distanceMeters(a.lat, a.lon, b.lat, b.lon) / seconds <= MAX_SPEED
+        return GeoMath.distanceMeters(a, b) / seconds <= MAX_SPEED
     }
 
     private fun densify(run: List<Fix>): List<Fix> {
         val out = mutableListOf(run.first())
         run.zipWithNext().forEach { (a, b) ->
-            val steps = ceil(GeoMath.distanceMeters(a.lat, a.lon, b.lat, b.lon) / STEP_METERS).toInt().coerceAtLeast(1)
+            val steps = ceil(GeoMath.distanceMeters(a, b) / STEP_METERS).toInt().coerceAtLeast(1)
             for (i in 1..steps) {
                 val t = i.toDouble() / steps
                 out += Fix(

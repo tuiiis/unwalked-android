@@ -6,7 +6,8 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 object GeoMath {
-    private const val EARTH_RADIUS_METERS = 6_371_008.8
+    const val EARTH_RADIUS_METERS = 6_371_008.8
+    const val METRES_PER_LAT = 111_320.0
 
     fun distanceMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
         val dLat = Math.toRadians(lat2 - lat1)

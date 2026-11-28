@@ -7,6 +7,7 @@ import kotlin.math.floor
 import kotlin.math.sqrt
 import lt.ehu.unwalked.domain.route.LatLon
 import lt.ehu.unwalked.domain.tracking.GeoMath
+import lt.ehu.unwalked.domain.tracking.GeoMath.METRES_PER_LAT
 import lt.ehu.unwalked.domain.tracking.Streak
 
 data class GlowLine(val points: List<LatLon>, val passes: Int, val onStreet: Boolean = true)
@@ -474,7 +475,6 @@ object StreetGlow {
 
     private const val TRACK_NEAR_METRES = 30.0
     private const val RELEVANT_METRES = 120.0
-    private const val METRES_PER_LAT = 111_320.0
     private const val MAX_GAP_SEGMENTS = 10
     private const val MIN_RUN_SEGMENTS = 6
     private const val MIN_LONELY_SEGMENTS = 8

@@ -41,14 +41,15 @@ class StatsCalculator(private val childrenPerArea: Int, private val zone: ZoneId
     ): PeriodStats {
         val inRange = { time: Long -> time >= range.start && time <= range.end }
         val visited = cells.filter { inRange(it.lastSeen) || inRange(it.firstSeen) }
-        val newCells = cells.count { inRange(it.firstSeen) }
-        val walks = walks(points.filter { inRange(it.time) })
+        val newCells = cells.filter { inRange(it.firstSeen) }
+        val pointsInRange = points.filter { inRange(it.time) }
+        val walks = walks(pointsInRange)
         val firstStayByPlace = stays.groupBy { it.placeKey }.mapValues { (_, visits) -> visits.minOf { it.start } }
         val newPlaces = firstStayByPlace.values.count(inRange)
         val explored = explored(cells.filter { it.firstSeen <= range.end })
         val previousExplored = range.previousStart?.let { explored(cells.filter { it.firstSeen < range.start }) }
         return PeriodStats(
-            newCells = newCells,
+            newCells = newCells.size,
             visitedCells = visited.size,
             newPlaces = newPlaces,
             walkedKm = walks.sumOf { it.kilometres },
@@ -56,8 +57,8 @@ class StatsCalculator(private val childrenPerArea: Int, private val zone: ZoneId
             exploredDelta = previousExplored?.let { explored - it },
             longestWalk = walks.maxByOrNull { it.kilometres }?.takeIf { it.kilometres >= MIN_WALK_KM },
             totalCells = cells.size,
-            facts = FunFacts.of(walks, cells.filter { inRange(it.firstSeen) }, zone),
-            travel = gazetteer()?.let { TravelStats.of(points.filter { inRange(it.time) }, it, zone) },
+            facts = FunFacts.of(walks, newCells, zone),
+            travel = gazetteer()?.let { TravelStats.of(pointsInRange, it, zone) },
         )
     }
 

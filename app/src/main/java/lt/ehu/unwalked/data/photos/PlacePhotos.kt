@@ -10,6 +10,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import lt.ehu.unwalked.domain.tracking.GeoMath
+import lt.ehu.unwalked.domain.tracking.GeoMath.METRES_PER_LAT
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -105,8 +106,8 @@ class PlacePhotos(
         client.newCall(Request.Builder().url(url).header("User-Agent", USER_AGENT).build()).execute().use { if (it.isSuccessful) it.body.string() else null }
 
     private fun mapillary(lat: Double, lon: Double): String? {
-        val dLat = RADIUS_METERS / 111_320.0
-        val dLon = RADIUS_METERS / (111_320.0 * cos(Math.toRadians(lat)))
+        val dLat = RADIUS_METERS / METRES_PER_LAT
+        val dLon = RADIUS_METERS / (METRES_PER_LAT * cos(Math.toRadians(lat)))
         val url = "https://graph.mapillary.com/images".toHttpUrl().newBuilder()
             .addQueryParameter("access_token", token)
             .addQueryParameter("fields", "thumb_256_url,computed_geometry,compass_angle")

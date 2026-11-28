@@ -15,6 +15,8 @@ object WalkLength {
 
     fun minutes(kilometres: Double): Int = ((kilometres / WALKING_KMH * 60 / MINUTE_STEP).roundToInt() * MINUTE_STEP).coerceAtLeast(MINUTE_STEP)
 
+    fun minutesForMetres(metres: Double): Int = (metres / 1000 / WALKING_KMH * 60).roundToInt()
+
     fun kilometres(value: Double): String = "%.1f km".format(Locale.US, value)
 
     fun duration(minutes: Int): String = when {

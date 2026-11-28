@@ -86,7 +86,7 @@ class PrivacyViewModel(
     fun loadSample() = run(LongTask.Sample, { added ->
         if (added == 0) "Could not build sample walks. Check the internet connection and try again." else "Added half a year of sample walks near your last location."
     }) {
-        val home = history.lastKnownPosition()?.let { LatLon(it.lat, it.lon) } ?: FALLBACK_HOME
+        val home = history.lastKnownPosition()?.let { LatLon(it.lat, it.lon) } ?: LatLon.VILNIUS
         history.importSample(sample.generate(home, now()))
     }
 
@@ -95,8 +95,6 @@ class PrivacyViewModel(
     }
 
     fun signOut() = auth.signOut()
-
-    private fun work(operation: String, done: String, failed: String, block: suspend () -> Unit) = work(operation, { _: Unit -> done }, failed, block)
 
     private fun run(kind: LongTask, done: (Int) -> String, block: suspend () -> Int) {
         if (busy.value || task.value != null) return
@@ -121,12 +119,13 @@ class PrivacyViewModel(
         }
     }
 
-    private fun <T> work(operation: String, done: (T) -> String, failed: String, block: suspend () -> T) {
+    private fun work(operation: String, done: String, failed: String, block: suspend () -> Unit) {
         if (busy.value) return
         busy.value = true
         viewModelScope.launch {
             try {
-                errors.info(done(block()))
+                block()
+                errors.info(done)
                 Timber.i("%s finished", operation)
             } catch (cancelled: CancellationException) {
                 Timber.i("%s cancelled", operation)
@@ -141,8 +140,4 @@ class PrivacyViewModel(
     }
 
     private data class Extra(val retention: Retention, val busy: Boolean, val task: LongTask?)
-
-    private companion object {
-        val FALLBACK_HOME = LatLon(54.6872, 25.2797)
-    }
 }

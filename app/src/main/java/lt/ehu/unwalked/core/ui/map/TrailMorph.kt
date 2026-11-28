@@ -7,6 +7,7 @@ import kotlin.math.floor
 import kotlin.math.pow
 import kotlin.math.sqrt
 import lt.ehu.unwalked.domain.route.LatLon
+import lt.ehu.unwalked.domain.tracking.GeoMath.METRES_PER_LAT
 import lt.ehu.unwalked.domain.tracking.Streak
 
 class TrailMorph private constructor(
@@ -53,7 +54,6 @@ class TrailMorph private constructor(
         )
         private const val LEVEL_SPAN = 1.0
         private const val STEP_METRES = 10.0
-        private const val METRES_PER_LAT = 111_320.0
         private const val ITERATIONS = 3
         private const val MAX_STRIDE = 16
 

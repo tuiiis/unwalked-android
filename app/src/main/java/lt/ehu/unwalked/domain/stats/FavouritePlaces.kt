@@ -17,9 +17,10 @@ object FavouritePlaces {
     }
 
     fun pick(spots: List<Pair<Long, Int>>, places: List<PlaceCandidate>, centreOf: (Long) -> Pair<Double, Double>): PlaceHabits {
+        val eligible = places.filter { CategoryGroup.of(it.category) != CategoryGroup.Other && it.name.isNotBlank() }
         val named = spots.mapNotNull { (spot, visits) ->
             val (lat, lon) = centreOf(spot)
-            places.filter { CategoryGroup.of(it.category) != CategoryGroup.Other && it.name.isNotBlank() }
+            eligible
                 .map { it to GeoMath.distanceMeters(lat, lon, it.lat, it.lon) }
                 .filter { it.second <= NEAR_METRES }
                 .minByOrNull { it.second }

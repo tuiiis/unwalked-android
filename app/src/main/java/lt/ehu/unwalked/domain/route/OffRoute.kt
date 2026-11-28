@@ -4,6 +4,7 @@ import kotlin.math.cos
 import kotlin.math.sqrt
 import lt.ehu.unwalked.domain.tracking.Fix
 import lt.ehu.unwalked.domain.tracking.GeoMath
+import lt.ehu.unwalked.domain.tracking.GeoMath.METRES_PER_LAT
 
 class OffRoute(
     private val thresholdMetres: Double = THRESHOLD_METRES,
@@ -28,7 +29,6 @@ class OffRoute(
         const val THRESHOLD_METRES = 50.0
         const val FIXES_NEEDED = 2
         const val MAX_ACCURACY_METRES = 35f
-        private const val METRES_PER_LAT = 111_320.0
         private const val MAX_WAYPOINTS = 8
 
         fun distanceToPath(point: LatLon, path: List<LatLon>): Double {

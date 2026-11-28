@@ -8,6 +8,7 @@ import lt.ehu.unwalked.data.local.StayEntity
 import lt.ehu.unwalked.data.local.TrackDao
 import lt.ehu.unwalked.domain.tracking.CellAggregator
 import lt.ehu.unwalked.domain.tracking.Fix
+import lt.ehu.unwalked.domain.tracking.Stay
 import lt.ehu.unwalked.domain.tracking.StayDetector
 
 class TrackPipeline(private val dao: TrackDao, private val h3: H3Core, private val source: String) {
@@ -18,14 +19,14 @@ class TrackPipeline(private val dao: TrackDao, private val h3: H3Core, private v
     suspend fun accept(fix: Fix) = mutex.withLock {
         dao.insertPoint(PointEntity(time = fix.time, lat = fix.lat, lon = fix.lon, accuracy = fix.accuracy, source = source))
         aggregator.accept(fix).forEach { dao.addPass(it.cell, it.resolution, it.time) }
-        stays.accept(fix)?.let { stay ->
-            dao.insertStay(StayEntity(start = stay.start, end = stay.end, lat = stay.lat, lon = stay.lon, points = stay.points, source = source))
-        }
+        stays.accept(fix)?.let { save(it) }
     }
 
     suspend fun finish() = mutex.withLock {
-        stays.flush()?.let { stay ->
-            dao.insertStay(StayEntity(start = stay.start, end = stay.end, lat = stay.lat, lon = stay.lon, points = stay.points, source = source))
-        }
+        stays.flush()?.let { save(it) }
+    }
+
+    private suspend fun save(stay: Stay) {
+        dao.insertStay(StayEntity(start = stay.start, end = stay.end, lat = stay.lat, lon = stay.lon, points = stay.points, source = source))
     }
 }

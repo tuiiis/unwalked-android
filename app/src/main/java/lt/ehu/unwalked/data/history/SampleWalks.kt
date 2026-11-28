@@ -11,6 +11,7 @@ import lt.ehu.unwalked.data.route.RouteRepository
 import lt.ehu.unwalked.domain.route.LatLon
 import lt.ehu.unwalked.domain.tracking.Fix
 import lt.ehu.unwalked.domain.tracking.GeoMath
+import lt.ehu.unwalked.domain.tracking.GeoMath.METRES_PER_LAT
 import timber.log.Timber
 
 class SampleWalks(
@@ -104,6 +105,5 @@ class SampleWalks(
         private const val STEP_METRES = 8.0
         private const val JITTER_METRES = 3.0
         private const val ACCURACY = 8f
-        private const val METRES_PER_LAT = 111_320.0
     }
 }

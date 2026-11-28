@@ -5,6 +5,7 @@ import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.sqrt
 import lt.ehu.unwalked.domain.route.LatLon
+import lt.ehu.unwalked.domain.tracking.GeoMath.METRES_PER_LAT
 
 class StreetGraph(streets: List<List<LatLon>>) {
     private val metresPerLon = METRES_PER_LAT * cos(Math.toRadians(streets.firstOrNull()?.firstOrNull()?.lat ?: 0.0))
@@ -252,7 +253,6 @@ class StreetGraph(streets: List<List<LatLon>>) {
     }
 
     companion object {
-        private const val METRES_PER_LAT = 111_320.0
         private const val MERGE_METRES = 3.0
         private const val STEP_METRES = 15.0
         private const val JUNCTION_METRES = 8.0

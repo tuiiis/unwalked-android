@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
-import kotlin.math.roundToInt
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -119,7 +118,7 @@ class MapViewModel(
                 is Outcome.Success -> {
                     if (activeWalk.value != walk) return
                     val metres = routed.value.metres
-                    activeWalk.value = walk.copy(path = routed.value.path, metres = metres, minutes = (metres / 1000 / WalkLength.WALKING_KMH * 60).roundToInt())
+                    activeWalk.value = walk.copy(path = routed.value.path, metres = metres, minutes = WalkLength.minutesForMetres(metres))
                     Timber.i("Route rebuilt from %.5f, %.5f: %.0f m", from.lat, from.lon, metres)
                     errors.info("Route updated", "Walk freely") { walkFreely() }
                 }

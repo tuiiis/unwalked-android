@@ -65,7 +65,7 @@ class RouteViewModel(
             if (mutableState.value == RouteUiState.Building) mutableState.value = RouteUiState.Slow
         }
         viewModelScope.launch {
-            val origin = start()?.let { LatLon(it.lat, it.lon) } ?: FALLBACK_START
+            val origin = start()?.let { LatLon(it.lat, it.lon) } ?: LatLon.VILNIUS
             val visited = habitual.habitual().visited
             val nearby = nearbyPlaces(origin)
             val target = request.destination
@@ -134,13 +134,18 @@ class RouteViewModel(
         val newCells = cells.count { it !in visited }
         val onRoute = nearby
             .filter { it.cell !in visited && it.name.isNotBlank() && CategoryGroup.of(it.category) != CategoryGroup.Other }
-            .filter { place -> path.any { GeoMath.distanceMeters(it.lat, it.lon, place.lat, place.lon) <= PLACE_RADIUS } }
-            .distinctBy { it.id }
-            .sortedBy { place -> path.indices.minByOrNull { GeoMath.distanceMeters(path[it].lat, path[it].lon, place.lat, place.lon) } ?: 0 }
+            .mapNotNull { place ->
+                val distances = path.map { GeoMath.distanceMeters(it.lat, it.lon, place.lat, place.lon) }
+                val nearest = distances.indices.minByOrNull { distances[it] }
+                if (nearest != null && distances[nearest] <= PLACE_RADIUS) place to nearest else null
+            }
+            .distinctBy { it.first.id }
+            .sortedBy { it.second }
+            .map { it.first }
         return WalkRoute(
             path = path,
             metres = metres,
-            minutes = (metres / 1000 / WalkLength.WALKING_KMH * 60).roundToInt(),
+            minutes = WalkLength.minutesForMetres(metres),
             shape = request.shape,
             newCells = newCells,
             newPlaces = onRoute.size,
@@ -150,7 +155,6 @@ class RouteViewModel(
     }
 
     private companion object {
-        val FALLBACK_START = LatLon(54.6872, 25.2797)
         const val TOLERANCE = 0.10
         const val SLOW_MILLIS = 5_000L
         const val NEARBY_RINGS = 3

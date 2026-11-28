@@ -81,7 +81,7 @@ fun HeatMap(
     position: MapMarker? = null,
     fitToRoute: Boolean = false,
     coveredBottom: Float = 0f,
-    initialCentre: LatLon = LatLon(54.6872, 25.2797),
+    initialCentre: LatLon = LatLon.VILNIUS,
     walkedStreets: suspend (List<Streak>) -> List<GlowLine> = { emptyList() },
     showLoading: Boolean = true,
     places: List<MapPlace> = emptyList(),

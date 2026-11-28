@@ -42,9 +42,6 @@ object Motion {
     val appear: EnterTransition = fadeIn(standard()) + expandVertically(standard())
     val disappear: ExitTransition = fadeOut(standard(SHORT)) + shrinkVertically(standard())
 
-    val dropIn: EnterTransition = fadeIn(standard()) + slideInVertically(standard()) { -it / 2 }
-    val liftOut: ExitTransition = fadeOut(standard(SHORT)) + slideOutVertically(standard(SHORT)) { -it / 2 }
-
     fun crossfade(): ContentTransform = fadeIn(standard()) togetherWith fadeOut(standard(SHORT))
 
     fun <T : Comparable<T>> counter(initial: T, target: T): ContentTransform {
