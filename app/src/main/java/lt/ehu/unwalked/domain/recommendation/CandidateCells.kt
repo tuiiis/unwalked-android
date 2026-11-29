@@ -3,15 +3,16 @@ package lt.ehu.unwalked.domain.recommendation
 import com.uber.h3core.H3Core
 import com.uber.h3core.LengthUnit
 import kotlin.math.ceil
+import lt.ehu.unwalked.domain.tracking.GeoMath
 
 class CandidateCells(private val h3: H3Core, private val queryResolution: Int, private val maxCells: Int = 500) {
     private val ringMetres = h3.getHexagonEdgeLengthAvg(queryResolution, LengthUnit.m) * 1.5
 
-    fun around(visited: Map<Long, Int>, radiusMetres: Double = ringMetres, walked: Set<Long> = emptySet()): List<String> {
+    fun around(visited: Map<Long, Int>, radiusMetres: Double = ringMetres, walked: Set<Long> = emptySet(), near: HabitualPoint? = null): List<String> {
         val rings = ceil(radiusMetres / ringMetres).toInt().coerceAtLeast(1)
         if (visited.isEmpty()) return emptyList()
         val weight = mutableMapOf<Long, Int>()
-        visited.forEach { (cell, passes) ->
+        inCity(visited, near).forEach { (cell, passes) ->
             val parent = h3.cellToParent(cell, queryResolution)
             weight[parent] = (weight[parent] ?: 0) + passes
         }
@@ -26,5 +27,18 @@ class CandidateCells(private val h3: H3Core, private val queryResolution: Int, p
             .take(maxCells)
             .map { h3.h3ToString(it) }
             .toList()
+    }
+
+    private fun inCity(visited: Map<Long, Int>, near: HabitualPoint?): Map<Long, Int> {
+        if (near == null) return visited
+        val close = visited.filterKeys { cell ->
+            val centre = h3.cellToLatLng(cell)
+            GeoMath.distanceMeters(near.lat, near.lon, centre.lat, centre.lng) <= CITY_METRES
+        }
+        return close.ifEmpty { visited }
+    }
+
+    companion object {
+        const val CITY_METRES = 20_000.0
     }
 }

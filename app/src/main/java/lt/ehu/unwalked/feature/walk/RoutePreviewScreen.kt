@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Close
@@ -124,12 +125,13 @@ fun RoutePreviewScreen(
     val density = LocalDensity.current
     val scaffold = rememberBottomSheetScaffoldState()
     val scope = rememberCoroutineScope()
+    val list = rememberLazyListState()
     BottomSheetScaffold(
         scaffoldState = scaffold,
         sheetPeekHeight = peek,
         sheetContainerColor = Palette.Background,
         sheetContent = {
-            LazyColumn(Modifier.fillMaxWidth().testTag("routeSheet")) {
+            LazyColumn(Modifier.fillMaxWidth().testTag("routeSheet"), state = list) {
                 item {
                     Column(
                         Modifier
@@ -142,6 +144,7 @@ fun RoutePreviewScreen(
                 placeItems(route, selected, photo) {
                     selected = it
                     scope.launch { scaffold.bottomSheetState.partialExpand() }
+                    scope.launch { list.animateScrollToItem(0) }
                 }
             }
         },

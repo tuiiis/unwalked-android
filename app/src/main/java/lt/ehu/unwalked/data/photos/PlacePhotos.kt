@@ -1,14 +1,19 @@
 package lt.ehu.unwalked.data.photos
 
 import android.content.SharedPreferences
+import java.io.IOException
 import java.net.URLDecoder
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import lt.ehu.unwalked.domain.tracking.GeoMath
 import lt.ehu.unwalked.domain.tracking.GeoMath.METRES_PER_LAT
 import okhttp3.HttpUrl
@@ -16,6 +21,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
+import timber.log.Timber
 
 class PlacePhotos(
     private val token: String,
@@ -23,7 +29,9 @@ class PlacePhotos(
     private val client: OkHttpClient = OkHttpClient(),
 ) {
     private val cache = HashMap<Long, String?>()
+    private val loading = HashMap<Long, Deferred<String?>>()
     private val mutex = Mutex()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val streetLevel: Boolean get() = token.isNotBlank()
 
@@ -34,13 +42,29 @@ class PlacePhotos(
             mutex.withLock { cache[id] = url }
             return url
         }
-        val url = withContext(Dispatchers.IO) {
-            runCatching { wikidata(lat, lon, name) }.getOrNull()
-                ?: runCatching { commonsNearby(lat, lon, name) }.getOrNull()
-                ?: if (streetLevel) runCatching { mapillary(lat, lon) }.getOrNull() else null
+        val job = mutex.withLock {
+            loading.getOrPut(id) { scope.async { find(id, lat, lon, name) } }
         }
-        mutex.withLock { cache[id] = url }
-        store?.edit()?.putString(key(id), url.orEmpty())?.apply()
+        return job.await()
+    }
+
+    private suspend fun find(id: Long, lat: Double, lon: Double, name: String): String? {
+        val started = System.currentTimeMillis()
+        val answers = coroutineScope {
+            listOfNotNull(
+                async { runCatching { wikidata(lat, lon, name) } },
+                async { runCatching { commonsNearby(lat, lon, name) } },
+                if (streetLevel) async { runCatching { mapillary(lat, lon) } } else null,
+            ).map { it.await() }
+        }
+        val url = answers.firstNotNullOfOrNull { it.getOrNull() }
+        val sure = url != null || answers.all { it.isSuccess }
+        Timber.i("Photo for %d in %d ms, found %b, failed sources %d", id, System.currentTimeMillis() - started, url != null, answers.count { it.isFailure })
+        mutex.withLock {
+            loading.remove(id)
+            if (sure) cache[id] = url
+        }
+        if (sure) store?.edit()?.putString(key(id), url.orEmpty())?.apply()
         return url
     }
 
@@ -53,6 +77,7 @@ class PlacePhotos(
             .addQueryParameter("ggsnamespace", "6")
             .addQueryParameter("ggslimit", "20")
             .addQueryParameter("prop", "imageinfo|coordinates")
+            .addQueryParameter("colimit", "max")
             .addQueryParameter("iiprop", "url")
             .addQueryParameter("iiurlwidth", "$COMMONS_WIDTH")
             .addQueryParameter("format", "json")
@@ -103,51 +128,35 @@ class PlacePhotos(
     }
 
     private fun get(url: HttpUrl): String? =
-        client.newCall(Request.Builder().url(url).header("User-Agent", USER_AGENT).build()).execute().use { if (it.isSuccessful) it.body.string() else null }
+        client.newCall(Request.Builder().url(url).header("User-Agent", USER_AGENT).build()).execute().use { if (it.isSuccessful) it.body.string() else throw IOException("HTTP ${it.code}") }
 
     private fun mapillary(lat: Double, lon: Double): String? {
         val dLat = RADIUS_METERS / METRES_PER_LAT
         val dLon = RADIUS_METERS / (METRES_PER_LAT * cos(Math.toRadians(lat)))
         val url = "https://graph.mapillary.com/images".toHttpUrl().newBuilder()
             .addQueryParameter("access_token", token)
-            .addQueryParameter("fields", "thumb_256_url,computed_geometry,compass_angle")
+            .addQueryParameter("fields", "thumb_256_url,computed_geometry,compass_angle,quality_score,captured_at,is_pano")
             .addQueryParameter("bbox", "${lon - dLon},${lat - dLat},${lon + dLon},${lat + dLat}")
-            .addQueryParameter("limit", "30")
+            .addQueryParameter("limit", "100")
             .build()
         client.newCall(Request.Builder().url(url).build()).execute().use { response ->
-            if (!response.isSuccessful) return null
+            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
             val data = JSONObject(response.body.string()).optJSONArray("data") ?: return null
-            val shots = (0 until data.length()).mapNotNull { i -> Shot.from(data.getJSONObject(i)) }
-            return shots.minByOrNull { it.score(lat, lon) }?.url
+            val shots = (0 until data.length()).mapNotNull { i -> StreetShot.from(data.getJSONObject(i)) }
+            val now = System.currentTimeMillis()
+            return shots.minByOrNull { it.score(lat, lon, now) }?.url
         }
     }
 
-    private class Shot(val url: String, val lat: Double, val lon: Double, val compass: Double?) {
-        fun score(placeLat: Double, placeLon: Double): Double {
-            val distance = GeoMath.distanceMeters(lat, lon, placeLat, placeLon)
-            val facing = compass?.let { angleBetween(it, bearing(lat, lon, placeLat, placeLon)) } ?: 90.0
-            return distance + facing
-        }
-
-        companion object {
-            fun from(json: JSONObject): Shot? {
-                val url = json.optString("thumb_256_url").takeIf { it.isNotBlank() } ?: return null
-                val coordinates = json.optJSONObject("computed_geometry")?.optJSONArray("coordinates") ?: return null
-                val compass = if (json.has("compass_angle")) json.getDouble("compass_angle") else null
-                return Shot(url, coordinates.getDouble(1), coordinates.getDouble(0), compass)
-            }
-        }
-    }
-
-    private companion object {
-        const val RADIUS_METERS = 60.0
+    internal companion object {
+        const val RADIUS_METERS = 120.0
         const val WIKIDATA_RADIUS_KM = 0.08
         const val COMMONS_WIDTH = 320
         const val COMMONS_RADIUS_METRES = 60
         const val COMMONS_CLOSE_METRES = 25.0
         val PHOTO_EXTENSIONS = listOf(".jpg", ".jpeg", ".png", ".webp")
 
-        fun key(id: Long) = "photo_$id"
+        fun key(id: Long) = "photo4_$id"
         const val USER_AGENT = "Unwalked/0.1 (student diploma project)"
 
         fun bearing(fromLat: Double, fromLon: Double, toLat: Double, toLon: Double): Double {
@@ -156,5 +165,46 @@ class PlacePhotos(
         }
 
         fun angleBetween(a: Double, b: Double): Double = abs(((a - b + 540) % 360) - 180)
+    }
+}
+
+internal class StreetShot(
+    val url: String,
+    val lat: Double,
+    val lon: Double,
+    val compass: Double?,
+    val quality: Double?,
+    val capturedAt: Long?,
+    val pano: Boolean,
+) {
+    fun score(placeLat: Double, placeLon: Double, now: Long): Double {
+        val distance = GeoMath.distanceMeters(lat, lon, placeLat, placeLon)
+        val facing = compass?.let { PlacePhotos.angleBetween(it, PlacePhotos.bearing(lat, lon, placeLat, placeLon)) } ?: 90.0
+        val blur = (1 - (quality ?: UNKNOWN_QUALITY)) * QUALITY_WEIGHT
+        val age = capturedAt?.let { (now - it).coerceAtLeast(0) / YEAR_MILLIS * AGE_WEIGHT } ?: UNKNOWN_AGE
+        return distance + facing + blur + age + if (pano) PANO_PENALTY else 0.0
+    }
+
+    companion object {
+        private const val QUALITY_WEIGHT = 80.0
+        private const val UNKNOWN_QUALITY = 0.5
+        private const val AGE_WEIGHT = 5.0
+        private const val UNKNOWN_AGE = 25.0
+        private const val PANO_PENALTY = 100.0
+        private const val YEAR_MILLIS = 365.25 * 24 * 60 * 60 * 1000
+
+        fun from(json: JSONObject): StreetShot? {
+            val url = json.optString("thumb_256_url").takeIf { it.isNotBlank() } ?: return null
+            val coordinates = json.optJSONObject("computed_geometry")?.optJSONArray("coordinates") ?: return null
+            return StreetShot(
+                url,
+                coordinates.getDouble(1),
+                coordinates.getDouble(0),
+                if (json.has("compass_angle")) json.getDouble("compass_angle") else null,
+                if (json.has("quality_score")) json.getDouble("quality_score") else null,
+                if (json.has("captured_at")) json.getLong("captured_at") else null,
+                json.optBoolean("is_pano"),
+            )
+        }
     }
 }

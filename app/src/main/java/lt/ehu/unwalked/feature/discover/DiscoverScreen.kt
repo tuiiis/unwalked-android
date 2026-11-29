@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -352,7 +351,7 @@ private fun SearchField(query: String, onQuery: (String) -> Unit, modifier: Modi
         cursorBrush = SolidColor(Palette.Accent),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         interactionSource = interaction,
-        modifier = modifier.heightIn(min = 56.dp),
+        modifier = modifier.height(SEARCH_HEIGHT),
     ) { field ->
         OutlinedTextFieldDefaults.DecorationBox(
             value = query,
@@ -369,6 +368,7 @@ private fun SearchField(query: String, onQuery: (String) -> Unit, modifier: Modi
                 }
             },
             colors = colors,
+            contentPadding = OutlinedTextFieldDefaults.contentPadding(top = 0.dp, bottom = 0.dp),
             container = {
                 OutlinedTextFieldDefaults.Container(
                     enabled = true,
@@ -407,3 +407,5 @@ private fun LoadingPill(text: String, modifier: Modifier) {
         Text(text, style = MaterialTheme.typography.bodyMedium)
     }
 }
+
+private val SEARCH_HEIGHT = 52.dp

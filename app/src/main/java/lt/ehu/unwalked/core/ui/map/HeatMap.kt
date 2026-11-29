@@ -158,14 +158,14 @@ fun HeatMap(
                 ready.addSource(GeoJsonSource(PLACES))
                 ready.addSource(GeoJsonSource(CHOSEN))
                 ready.addPins(palette, pinIcons, density)
-                ready.addLayer(placeRings("$PLACES-ring", PLACES, palette.background, palette.pin, PLACE_RING_RADIUS))
+                placeDots(PLACES, palette.pin, PLACE_DOT_RADIUS, PLACE_GLOW_OPACITY).forEach(ready::addLayer)
                 ready.addLayer(placePins(PLACES, PLACES))
-                ready.addLayer(placeRings("$CHOSEN-ring", CHOSEN, palette.route, palette.route, CHOSEN_RING_RADIUS))
+                placeDots(CHOSEN, palette.route, CHOSEN_DOT_RADIUS, CHOSEN_GLOW_OPACITY).forEach(ready::addLayer)
                 ready.addLayer(placePins(CHOSEN, CHOSEN))
                 loaded.addOnMapClickListener { tapped ->
                     val screen = loaded.projection.toScreenLocation(tapped)
                     val area = RectF(screen.x - TAP_SLOP, screen.y - TAP_SLOP, screen.x + TAP_SLOP, screen.y + TAP_SLOP)
-                    val hit = loaded.queryRenderedFeatures(area, CHOSEN, "$CHOSEN-ring", PLACES, "$PLACES-ring").firstOrNull()
+                    val hit = loaded.queryRenderedFeatures(area, CHOSEN, "$CHOSEN-dot", PLACES, "$PLACES-dot").firstOrNull()
                     currentOnPlaceClick(hit?.getNumberProperty(PLACE_ID)?.toLong())
                     hit != null
                 }
@@ -330,22 +330,14 @@ fun HeatMap(
 private fun point(marker: MapMarker?): FeatureCollection =
     FeatureCollection.fromFeatures(listOfNotNull(marker?.let { Feature.fromGeometry(Point.fromLngLat(it.lon, it.lat)) }))
 
-private fun glowColor(palette: PaletteColors, hottest: Int = 20): Expression =
+private fun glowColor(palette: PaletteColors): Expression =
     Expression.interpolate(
         Expression.linear(),
         Expression.get("passes"),
         Expression.stop(1, Expression.color(palette.heat[0].toArgb())),
-        Expression.stop(hottest * 3 / 20, Expression.color(palette.heat[1].toArgb())),
-        Expression.stop(hottest * 8 / 20, Expression.color(palette.heat[2].toArgb())),
-        Expression.stop(hottest, Expression.color(palette.heat[3].toArgb())),
-    )
-
-private fun coreColor(palette: PaletteColors): Expression =
-    Expression.interpolate(
-        Expression.linear(),
-        Expression.zoom(),
-        Expression.stop(FAR_ZOOM, glowColor(palette, FAR_HOTTEST)),
-        Expression.stop(NEAR_ZOOM, glowColor(palette)),
+        Expression.stop(3, Expression.color(palette.heat[1].toArgb())),
+        Expression.stop(8, Expression.color(palette.heat[2].toArgb())),
+        Expression.stop(20, Expression.color(palette.heat[3].toArgb())),
     )
 
 private fun byZoom(vararg stops: Pair<Float, Float>): Expression =
@@ -369,7 +361,6 @@ private fun trailLayers(palette: PaletteColors): List<LineLayer> = listOf(
         width = byZoom(8.5f to 1f, 10f to 1.2f, 12f to 2.5f, 13.5f to 6f, 17f to 10f),
         blur = byZoom(8.5f to 0.5f, 10f to 0.5f, 12f to 1f, 13.5f to 1f, 17f to 3f),
         palette = palette,
-        color = coreColor(palette),
     ),
     trailLayer(
         "$TRAIL-bloom",
@@ -391,7 +382,6 @@ private fun trailLayers(palette: PaletteColors): List<LineLayer> = listOf(
         width = byZoom(8.5f to 0.8f, 10f to 1f, 12.5f to 1.2f, 14f to 1.6f, 15f to 2f, 17f to 3.5f),
         blur = null,
         palette = palette,
-        color = coreColor(palette),
     ),
 )
 
@@ -448,19 +438,27 @@ private fun placePins(id: String, source: String): SymbolLayer {
         PropertyFactory.iconAnchor(Property.ICON_ANCHOR_BOTTOM),
         PropertyFactory.iconAllowOverlap(true),
         PropertyFactory.iconIgnorePlacement(true),
-        PropertyFactory.iconOpacity(byZoom(RINGS_UNTIL_ZOOM to 0f, PINS_FROM_ZOOM to 1f)),
+        PropertyFactory.iconOpacity(byZoom(DOTS_UNTIL_ZOOM to 0f, PINS_FROM_ZOOM to 1f)),
     )
 }
 
-private fun placeRings(id: String, source: String, fill: Color, edge: Color, radius: Float): CircleLayer =
-    CircleLayer(id, source).withProperties(
-        PropertyFactory.circleRadius(radius),
-        PropertyFactory.circleColor(fill.toArgb()),
-        PropertyFactory.circleStrokeColor(edge.toArgb()),
-        PropertyFactory.circleStrokeWidth(PLACE_RING_WIDTH),
-        PropertyFactory.circleOpacity(byZoom(RINGS_UNTIL_ZOOM to 1f, PINS_FROM_ZOOM to 0f)),
-        PropertyFactory.circleStrokeOpacity(byZoom(RINGS_UNTIL_ZOOM to 1f, PINS_FROM_ZOOM to 0f)),
+private fun placeDots(source: String, color: Color, radius: Float, glow: Float): List<CircleLayer> {
+    val fade = { from: Float, opacity: Float -> byZoom(CITY_DOT_ZOOM to from, DOTS_UNTIL_ZOOM to opacity, PINS_FROM_ZOOM to 0f) }
+    val size = { scale: Float -> byZoom(CITY_DOT_ZOOM to radius * scale * CITY_DOT_SHARE, DOTS_UNTIL_ZOOM to radius * scale) }
+    return listOf(
+        CircleLayer("$source-glow", source).withProperties(
+            PropertyFactory.circleRadius(size(GLOW_SCALE)),
+            PropertyFactory.circleColor(color.toArgb()),
+            PropertyFactory.circleBlur(1f),
+            PropertyFactory.circleOpacity(fade(glow / 3, glow)),
+        ),
+        CircleLayer("$source-dot", source).withProperties(
+            PropertyFactory.circleRadius(size(1f)),
+            PropertyFactory.circleColor(color.toArgb()),
+            PropertyFactory.circleOpacity(fade(1f, 1f)),
+        ),
     )
+}
 
 private fun dotBloom(id: String, source: String, color: Expression, radius: Expression): CircleLayer =
     CircleLayer(id, source).withProperties(
@@ -498,7 +496,7 @@ private fun farToNear(city: Float, far: Float, near: Float): Expression =
 private val TRAIL_OPACITY = mapOf(
     "$TRAIL-off-bloom" to farToNear(0.03f, 0.08f, 0.15f),
     "$TRAIL-off-core" to farToNear(0.35f, 0.5f, 0.75f),
-    "$TRAIL-bloom" to farToNear(0.05f, 0.15f, 0.3f),
+    "$TRAIL-bloom" to farToNear(0.05f, 0.25f, 0.35f),
     "$TRAIL-halo" to farToNear(0f, 0f, 0.6f),
     "$TRAIL-core" to farToNear(0.6f, 0.8f, 1f),
 )
@@ -529,7 +527,6 @@ private const val MORPH_MAX_ZOOM = 12.5
 private const val CITY_ZOOM = 10f
 private const val FAR_ZOOM = 12f
 private const val NEAR_ZOOM = 14f
-private const val FAR_HOTTEST = 60
 private const val MORPH_MIN_ZOOM = 8.5
 private const val QUICK_MILLIS = 150L
 private const val LOADER_LIFT_DP = 600f
@@ -548,11 +545,15 @@ private const val MARKER = "marker"
 private const val POSITION = "position"
 private const val PLACES = "places"
 private const val CHOSEN = "places-chosen"
-private const val RINGS_UNTIL_ZOOM = 14.6f
-private const val PINS_FROM_ZOOM = 15.2f
-private const val PLACE_RING_RADIUS = 5f
-private const val CHOSEN_RING_RADIUS = 7f
-private const val PLACE_RING_WIDTH = 2f
+private const val DOTS_UNTIL_ZOOM = 13.6f
+private const val PINS_FROM_ZOOM = 14.2f
+private const val PLACE_DOT_RADIUS = 3.5f
+private const val CHOSEN_DOT_RADIUS = 6f
+private const val PLACE_GLOW_OPACITY = 0.35f
+private const val CHOSEN_GLOW_OPACITY = 0.45f
+private const val GLOW_SCALE = 2.2f
+private const val CITY_DOT_ZOOM = 10f
+private const val CITY_DOT_SHARE = 0.45f
 private const val PLACE_ZOOM = 16.0
 private const val PLACE_MILLIS = 600
 private const val PLACE_CARD_DP = 96

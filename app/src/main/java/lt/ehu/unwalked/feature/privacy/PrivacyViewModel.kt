@@ -46,6 +46,7 @@ class PrivacyViewModel(
     private val errors: ErrorReporter,
     private val stopRecording: () -> Unit,
     private val sample: SampleWalks,
+    private val forgetAreas: () -> Unit = {},
     private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
     private val busy = MutableStateFlow(false)
@@ -77,6 +78,7 @@ class PrivacyViewModel(
         preferences.setRecording(false)
         history.deleteAll()
         outbox.clear()
+        forgetAreas()
     }
 
     fun importGoogleTimeline(input: InputStream) = run(LongTask.Timeline, { added ->

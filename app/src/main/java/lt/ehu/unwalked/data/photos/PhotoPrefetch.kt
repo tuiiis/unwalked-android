@@ -10,6 +10,7 @@ import lt.ehu.unwalked.core.error.Outcome
 import lt.ehu.unwalked.data.places.PlacesRepository
 import lt.ehu.unwalked.domain.recommendation.CandidateCells
 import lt.ehu.unwalked.domain.recommendation.CategoryGroup
+import lt.ehu.unwalked.domain.recommendation.HabitualPoint
 import lt.ehu.unwalked.domain.recommendation.HabitualSource
 import lt.ehu.unwalked.domain.recommendation.RecommendationEngine
 import lt.ehu.unwalked.domain.recommendation.SortOrder
@@ -22,11 +23,12 @@ class PhotoPrefetch(
     private val candidates: CandidateCells,
     private val photos: PlacePhotos,
     private val engine: RecommendationEngine = RecommendationEngine(),
+    private val near: suspend () -> HabitualPoint? = { null },
 ) {
     suspend fun warm(limit: Int = LIMIT): Int {
         val habits = habitual.habitual()
         if (habits.visited.isEmpty()) return 0
-        val cells = candidates.around(habits.usual, RecommendationEngine.MAX_METRES_FROM_USUAL, habits.visited)
+        val cells = candidates.around(habits.usual, RecommendationEngine.MAX_METRES_FROM_USUAL, habits.visited, near())
         places.prepareAreas(cells)
         val found = places.inCells(cells, PLACE_LIMIT) as? Outcome.Success ?: return 0
         val ranked = engine.rank(found.value, habits.visited, habits.centres, emptySet())

@@ -22,6 +22,15 @@ class CurrentPosition(private val context: Context, private val lastRecorded: su
         return lastRecorded()
     }
 
+    @SuppressLint("MissingPermission")
+    suspend fun quick(): HabitualPoint? {
+        if (Permissions.hasLocation(context)) {
+            val last = runCatching { LocationServices.getFusedLocationProviderClient(context).lastLocation.await() }.getOrNull()
+            if (last != null) return HabitualPoint(last.latitude, last.longitude)
+        }
+        return lastRecorded()
+    }
+
     private companion object {
         const val TIMEOUT_MILLIS = 5_000L
     }

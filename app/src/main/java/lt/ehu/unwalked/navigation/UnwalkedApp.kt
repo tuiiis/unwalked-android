@@ -296,6 +296,7 @@ private fun MainFlow(container: AppContainer) {
                             novelty = container.history,
                             checkVisits = { container.feedback.checkVisits(container.history.stays()) },
                             position = CurrentPosition(appContext, container.history::lastKnownPosition)::get,
+                            roughPosition = CurrentPosition(appContext, container.history::lastKnownPosition)::quick,
                             interests = container.preferences.interests,
                         )
                     }
@@ -365,7 +366,7 @@ private fun MainFlow(container: AppContainer) {
                     val interests by container.preferences.interests.collectAsStateWithLifecycle()
                     val theme by container.preferences.theme.collectAsStateWithLifecycle()
                     val vm = rememberViewModel {
-                        PrivacyViewModel(container.preferences, container.history, container.auth, container.database.feedbackOutbox(), container.errors, { LocationService.stop(context) }, SampleWalks(container.routes))
+                        PrivacyViewModel(container.preferences, container.history, container.auth, container.database.feedbackOutbox(), container.errors, { LocationService.stop(context) }, SampleWalks(container.routes), container.knownAreas::clear)
                     }
                     val state by vm.state.collectAsStateWithLifecycle()
                     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->

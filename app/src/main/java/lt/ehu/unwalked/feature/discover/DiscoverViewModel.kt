@@ -3,6 +3,7 @@ package lt.ehu.unwalked.feature.discover
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -25,6 +26,7 @@ import lt.ehu.unwalked.domain.recommendation.NoveltySource
 import lt.ehu.unwalked.domain.recommendation.Recommendation
 import lt.ehu.unwalked.domain.recommendation.RecommendationEngine
 import lt.ehu.unwalked.domain.recommendation.SortOrder
+import timber.log.Timber
 
 sealed interface DiscoverContent {
     data object Loading : DiscoverContent
@@ -56,6 +58,7 @@ class DiscoverViewModel(
     private val novelty: NoveltySource = NoveltySource.None,
     private val checkVisits: suspend () -> Unit = {},
     private val position: suspend () -> HabitualPoint? = { null },
+    private val roughPosition: suspend () -> HabitualPoint? = position,
     private val interests: StateFlow<Set<Interest>> = MutableStateFlow(emptySet()),
 ) : ViewModel() {
     private val query = MutableStateFlow("")
@@ -98,12 +101,16 @@ class DiscoverViewModel(
         loadingMore.value = false
         loading = viewModelScope.launch {
             checkVisits()
+            val started = now()
+            val where = async { roughPosition() }
             val habits = habitual.habitual(since())
             if (habits.visited.isEmpty()) {
                 loaded.value = DiscoverContent.NoHistory
                 return@launch
             }
-            val cells = candidates.around(habits.usual, radiusMetres, habits.visited)
+            val near = where.await()
+            Timber.i("History and position ready in %d ms", now() - started)
+            val cells = candidates.around(habits.usual, radiusMetres, habits.visited, near)
             val show: suspend () -> Unit = {
                 when (val result = places.inCells(cells, LIMIT)) {
                     is Outcome.Success -> {
@@ -127,6 +134,7 @@ class DiscoverViewModel(
                 onAreaReady = show,
             )
             show()
+            Timber.i("Places shown in %d ms", now() - started)
             loadingMore.value = false
         }
     }

@@ -1,6 +1,9 @@
 package lt.ehu.unwalked.data.places
 
 import com.uber.h3core.H3Core
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import lt.ehu.unwalked.core.error.Outcome
 import lt.ehu.unwalked.core.error.map
@@ -21,23 +24,34 @@ class RemotePlacesRepository(
     private val call: SafeApiCall,
     private val h3: H3Core,
     private val pollMillis: Long = POLL_MILLIS,
+    private val known: KnownAreas = KnownAreas.InMemory(),
 ) : PlacesRepository {
     override suspend fun prepareAreas(cells: List<String>, wait: Boolean, onLoading: () -> Unit, onAreaReady: suspend () -> Unit) {
         val areas = cells.groupingBy { h3.h3ToString(h3.cellToParent(h3.stringToH3(it), AREA_RESOLUTION)) }.eachCount()
             .entries.sortedByDescending { it.value }.map { it.key }.take(MAX_AREAS)
-        val states = areas.associateWith { area ->
-            when (val result = call { api.ensureArea(area) }) {
-                is Outcome.Success -> result.value.status
-                is Outcome.Failure -> "unavailable: ${result.error}"
-            }
+        val unknown = areas.filterNot(known::isReady)
+        val states = coroutineScope {
+            unknown.map { area ->
+                async {
+                    area to when (val result = call { api.ensureArea(area) }) {
+                        is Outcome.Success -> result.value.status
+                        is Outcome.Failure -> "unavailable: ${result.error}"
+                    }
+                }
+            }.awaitAll().toMap()
         }
-        Timber.i("Areas for %d cells: %s", cells.size, states)
+        states.filterValues { it == READY }.keys.forEach(known::markReady)
+        Timber.i("Areas for %d cells: %d known, %s", cells.size, areas.size - unknown.size, states)
         var loading = states.filterValues { it == LOADING }.keys.toList()
         if (loading.isEmpty() || !wait) return
         onLoading()
         repeat(MAX_POLLS) { poll ->
             delay(pollMillis)
-            val still = loading.filter { (call { api.area(it) } as? Outcome.Success)?.value?.status == LOADING }
+            val still = loading.filter { area ->
+                val status = (call { api.area(area) } as? Outcome.Success)?.value?.status
+                if (status == READY) known.markReady(area)
+                status == LOADING
+            }
             if (still.isEmpty()) {
                 Timber.i("Areas ready after %d polls", poll + 1)
                 return
@@ -50,13 +64,14 @@ class RemotePlacesRepository(
 
     override suspend fun inCells(cells: List<String>, limit: Int): Outcome<List<PlaceCandidate>> {
         if (cells.isEmpty()) return Outcome.Success(emptyList())
-        val found = mutableListOf<PlaceCandidate>()
-        for (chunk in cells.chunked(CELLS_PER_REQUEST)) {
-            when (val result = call { api.placesByCells(PlacesByCellsRequest(chunk, limit = limit)) }) {
-                is Outcome.Success -> result.value.mapTo(found) { PlaceCandidate(it.id, it.name, it.category, it.lat, it.lon, h3.stringToH3(it.h3Cell)) }
-                is Outcome.Failure -> if (found.isEmpty()) return result
-            }
+        val results = coroutineScope {
+            cells.chunked(CELLS_PER_REQUEST).map { chunk -> async { call { api.placesByCells(PlacesByCellsRequest(chunk, limit = limit)) } } }.awaitAll()
         }
+        val found = results.flatMap { result ->
+            (result as? Outcome.Success)?.value.orEmpty().map { PlaceCandidate(it.id, it.name, it.category, it.lat, it.lon, h3.stringToH3(it.h3Cell)) }
+        }
+        val failure = results.firstNotNullOfOrNull { it as? Outcome.Failure }
+        if (found.isEmpty() && failure != null) return failure
         return Outcome.Success(found.distinctBy { it.id })
     }
 
@@ -67,5 +82,6 @@ class RemotePlacesRepository(
         const val MAX_POLLS = 36
         const val POLL_MILLIS = 5_000L
         const val LOADING = "Loading"
+        const val READY = "Ready"
     }
 }

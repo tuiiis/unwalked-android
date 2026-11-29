@@ -24,6 +24,22 @@ class CandidateCellsTest {
     }
 
     @Test
+    fun keepsOnlyTheCityYouAreIn() {
+        val vilnius = h3.latLngToCell(54.6872, 25.2797, 11)
+        val kaunas = h3.latLngToCell(54.8985, 23.9036, 11)
+        val cells = CandidateCells(h3, 9).around(mapOf(vilnius to 1, kaunas to 50), near = HabitualPoint(54.69, 25.28))
+        assertTrue(cells.contains(h3.h3ToString(h3.cellToParent(vilnius, 9))))
+        assertTrue(cells.none { it == h3.h3ToString(h3.cellToParent(kaunas, 9)) })
+    }
+
+    @Test
+    fun keepsEverythingWhenNothingIsNearby() {
+        val vilnius = h3.latLngToCell(54.6872, 25.2797, 11)
+        val cells = CandidateCells(h3, 9).around(mapOf(vilnius to 1), near = HabitualPoint(52.52, 13.40))
+        assertEquals(h3.h3ToString(h3.cellToParent(vilnius, 9)), cells.first())
+    }
+
+    @Test
     fun emptyHistoryGivesNoCells() {
         assertEquals(emptyList<String>(), CandidateCells(h3, 9).around(emptyMap()))
     }

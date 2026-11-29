@@ -33,6 +33,15 @@ class AreaPreparationTest {
         server.enqueue(MockResponse.Builder().code(code).body("""{"cell":"$area","status":"$status"}""").build())
 
     @Test
+    fun skipsAreasAlreadyKnownToBeReady() = runTest {
+        answer(200, "Ready")
+        places.prepareAreas(oldTown)
+        places.prepareAreas(oldTown)
+
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
     fun waitsWhileANewAreaLoads() = runTest {
         answer(202, "Loading")
         answer(200, "Loading")
@@ -68,7 +77,8 @@ class AreaPreparationTest {
         places.prepareAreas(listOf(first, first, second), onAreaReady = { ready++ })
 
         assertEquals(1, ready)
-        assertEquals("PUT /api/v1/areas/${areaOf(first)}", server.takeRequest().let { "${it.method} ${it.url.encodedPath}" })
+        val opened = List(2) { server.takeRequest().let { "${it.method} ${it.url.encodedPath}" } }.toSet()
+        assertEquals(setOf("PUT /api/v1/areas/${areaOf(first)}", "PUT /api/v1/areas/${areaOf(second)}"), opened)
     }
 
     @Test
