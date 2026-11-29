@@ -330,7 +330,6 @@ private fun MainFlow(container: AppContainer) {
                                     places = items.map { MapPlace(it.place.id, it.place.lat, it.place.lon, it.categoryGroup) },
                                     fitToPlaces = true,
                                     revealPlaces = true,
-                                    clusterPlaces = true,
                                     onPlaceClick = onSelect,
                                 )
                             },

@@ -22,6 +22,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
@@ -65,7 +66,6 @@ import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.layers.TransitionOptions
-import org.maplibre.android.style.sources.GeoJsonOptions
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
@@ -91,7 +91,6 @@ fun HeatMap(
     fitToPlaces: Boolean = false,
     focusSelected: Boolean = false,
     revealPlaces: Boolean = false,
-    clusterPlaces: Boolean = false,
     coveredBottom: Float = 0f,
     initialCentre: LatLon = LatLon.VILNIUS,
     walkedStreets: suspend (List<Streak>) -> List<GlowLine> = { emptyList() },
@@ -156,25 +155,18 @@ fun HeatMap(
                 ready.addSource(GeoJsonSource(POSITION))
                 trailLayers(palette).forEach { ready.addLayerBelow(it, if (palette.isDark) MapStyle.DARK_LABELS else MapStyle.LIGHT_LABELS) }
                 routeLayers(palette.route.toArgb()).forEach(ready::addLayer)
-                val placeSource = GeoJsonSource(PLACES, GeoJsonOptions().withCluster(clusterPlaces).withClusterMaxZoom(CLUSTER_MAX_ZOOM).withClusterRadius(CLUSTER_RADIUS))
-                ready.addSource(placeSource)
+                ready.addSource(GeoJsonSource(PLACES))
                 ready.addSource(GeoJsonSource(CHOSEN))
                 ready.addPins(palette, pinIcons, density)
-                ready.addLayer(clusterCircles(palette))
-                ready.addLayer(clusterCounts(palette))
-                ready.addLayer(placePins(PLACES, PLACES).withFilter(Expression.not(Expression.has(POINT_COUNT))))
+                ready.addLayer(placeRings("$PLACES-ring", PLACES, palette.background, palette.pin, PLACE_RING_RADIUS))
+                ready.addLayer(placePins(PLACES, PLACES))
+                ready.addLayer(placeRings("$CHOSEN-ring", CHOSEN, palette.route, palette.route, CHOSEN_RING_RADIUS))
                 ready.addLayer(placePins(CHOSEN, CHOSEN))
                 loaded.addOnMapClickListener { tapped ->
                     val screen = loaded.projection.toScreenLocation(tapped)
                     val area = RectF(screen.x - TAP_SLOP, screen.y - TAP_SLOP, screen.x + TAP_SLOP, screen.y + TAP_SLOP)
-                    val hit = loaded.queryRenderedFeatures(area, CHOSEN, PLACES, CLUSTERS).firstOrNull()
-                    if (hit != null && hit.hasProperty(POINT_COUNT)) {
-                        val centre = hit.geometry() as Point
-                        val zoomIn = placeSource.getClusterExpansionZoom(hit).toDouble()
-                        loaded.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(centre.latitude(), centre.longitude()), zoomIn), CLUSTER_MILLIS)
-                    } else {
-                        currentOnPlaceClick(hit?.getNumberProperty(PLACE_ID)?.toLong())
-                    }
+                    val hit = loaded.queryRenderedFeatures(area, CHOSEN, "$CHOSEN-ring", PLACES, "$PLACES-ring").firstOrNull()
+                    currentOnPlaceClick(hit?.getNumberProperty(PLACE_ID)?.toLong())
                     hit != null
                 }
                 val markerColor = Expression.color(palette.warning.toArgb())
@@ -338,14 +330,22 @@ fun HeatMap(
 private fun point(marker: MapMarker?): FeatureCollection =
     FeatureCollection.fromFeatures(listOfNotNull(marker?.let { Feature.fromGeometry(Point.fromLngLat(it.lon, it.lat)) }))
 
-private fun glowColor(palette: PaletteColors): Expression =
+private fun glowColor(palette: PaletteColors, hottest: Int = 20): Expression =
     Expression.interpolate(
         Expression.linear(),
         Expression.get("passes"),
         Expression.stop(1, Expression.color(palette.heat[0].toArgb())),
-        Expression.stop(3, Expression.color(palette.heat[1].toArgb())),
-        Expression.stop(8, Expression.color(palette.heat[2].toArgb())),
-        Expression.stop(20, Expression.color(palette.heat[3].toArgb())),
+        Expression.stop(hottest * 3 / 20, Expression.color(palette.heat[1].toArgb())),
+        Expression.stop(hottest * 8 / 20, Expression.color(palette.heat[2].toArgb())),
+        Expression.stop(hottest, Expression.color(palette.heat[3].toArgb())),
+    )
+
+private fun coreColor(palette: PaletteColors): Expression =
+    Expression.interpolate(
+        Expression.linear(),
+        Expression.zoom(),
+        Expression.stop(FAR_ZOOM, glowColor(palette, FAR_HOTTEST)),
+        Expression.stop(NEAR_ZOOM, glowColor(palette)),
     )
 
 private fun byZoom(vararg stops: Pair<Float, Float>): Expression =
@@ -359,22 +359,23 @@ private fun trailLayers(palette: PaletteColors): List<LineLayer> = listOf(
     trailLayer(
         "$TRAIL-off-bloom",
         onStreet = false,
-        width = byZoom(8.5f to 30f, 10f to 24f, 12f to 19f, 13.5f to 22f, 17f to 34f),
-        blur = byZoom(8.5f to 24f, 10f to 19f, 12f to 15f, 13.5f to 18f, 17f to 30f),
+        width = byZoom(8.5f to 12f, 10f to 14f, 12f to 19f, 13.5f to 22f, 17f to 34f),
+        blur = byZoom(8.5f to 10f, 10f to 12f, 12f to 15f, 13.5f to 18f, 17f to 30f),
         palette = palette,
     ),
     trailLayer(
         "$TRAIL-off-core",
         onStreet = false,
-        width = byZoom(8.5f to 9f, 10f to 7.5f, 12f to 5.5f, 13.5f to 6f, 17f to 10f),
-        blur = byZoom(8.5f to 3f, 10f to 2f, 12f to 1f, 13.5f to 1f, 17f to 3f),
+        width = byZoom(8.5f to 1f, 10f to 1.2f, 12f to 2.5f, 13.5f to 6f, 17f to 10f),
+        blur = byZoom(8.5f to 0.5f, 10f to 0.5f, 12f to 1f, 13.5f to 1f, 17f to 3f),
         palette = palette,
+        color = coreColor(palette),
     ),
     trailLayer(
         "$TRAIL-bloom",
         onStreet = true,
-        width = byZoom(8.5f to 30f, 10f to 24f, 12.5f to 22f, 14f to 15f, 15f to 18f, 17f to 34f),
-        blur = byZoom(8.5f to 24f, 10f to 19f, 12.5f to 18f, 14f to 11f, 15f to 16f, 17f to 30f),
+        width = byZoom(8.5f to 12f, 10f to 14f, 12.5f to 22f, 14f to 15f, 15f to 18f, 17f to 34f),
+        blur = byZoom(8.5f to 10f, 10f to 12f, 12.5f to 18f, 14f to 11f, 15f to 16f, 17f to 30f),
         palette = palette,
     ),
     trailLayer(
@@ -387,18 +388,26 @@ private fun trailLayers(palette: PaletteColors): List<LineLayer> = listOf(
     trailLayer(
         "$TRAIL-core",
         onStreet = true,
-        width = byZoom(8.5f to 6f, 10f to 4.5f, 12.5f to 3f, 14f to 1.6f, 15f to 2f, 17f to 3.5f),
+        width = byZoom(8.5f to 0.8f, 10f to 1f, 12.5f to 1.2f, 14f to 1.6f, 15f to 2f, 17f to 3.5f),
         blur = null,
         palette = palette,
+        color = coreColor(palette),
     ),
 )
 
-private fun trailLayer(id: String, onStreet: Boolean, width: Expression, blur: Expression?, palette: PaletteColors): LineLayer =
+private fun trailLayer(
+    id: String,
+    onStreet: Boolean,
+    width: Expression,
+    blur: Expression?,
+    palette: PaletteColors,
+    color: Expression = glowColor(palette),
+): LineLayer =
     LineLayer(id, TRAIL)
         .withFilter(Expression.eq(Expression.get(ON_STREET), onStreet))
         .withProperties(
             *listOfNotNull(
-                PropertyFactory.lineColor(glowColor(palette)),
+                PropertyFactory.lineColor(color),
                 PropertyFactory.lineWidth(width),
                 blur?.let { PropertyFactory.lineBlur(it) },
                 PropertyFactory.lineOpacity(0f),
@@ -439,27 +448,18 @@ private fun placePins(id: String, source: String): SymbolLayer {
         PropertyFactory.iconAnchor(Property.ICON_ANCHOR_BOTTOM),
         PropertyFactory.iconAllowOverlap(true),
         PropertyFactory.iconIgnorePlacement(true),
+        PropertyFactory.iconOpacity(byZoom(RINGS_UNTIL_ZOOM to 0f, PINS_FROM_ZOOM to 1f)),
     )
 }
 
-private fun clusterCircles(palette: PaletteColors): CircleLayer =
-    CircleLayer(CLUSTERS, PLACES).withFilter(Expression.has(POINT_COUNT)).withProperties(
-        PropertyFactory.circleColor(palette.pins[1].toArgb()),
-        PropertyFactory.circleRadius(
-            Expression.step(Expression.get(POINT_COUNT), Expression.literal(15f), Expression.stop(10, 18f), Expression.stop(50, 22f)),
-        ),
-        PropertyFactory.circleStrokeColor(palette.background.toArgb()),
-        PropertyFactory.circleStrokeWidth(1.5f),
-    )
-
-private fun clusterCounts(palette: PaletteColors): SymbolLayer =
-    SymbolLayer("$CLUSTERS-count", PLACES).withFilter(Expression.has(POINT_COUNT)).withProperties(
-        PropertyFactory.textField(Expression.toString(Expression.get(POINT_COUNT))),
-        PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
-        PropertyFactory.textSize(13f),
-        PropertyFactory.textColor(palette.onPin.toArgb()),
-        PropertyFactory.textAllowOverlap(true),
-        PropertyFactory.textIgnorePlacement(true),
+private fun placeRings(id: String, source: String, fill: Color, edge: Color, radius: Float): CircleLayer =
+    CircleLayer(id, source).withProperties(
+        PropertyFactory.circleRadius(radius),
+        PropertyFactory.circleColor(fill.toArgb()),
+        PropertyFactory.circleStrokeColor(edge.toArgb()),
+        PropertyFactory.circleStrokeWidth(PLACE_RING_WIDTH),
+        PropertyFactory.circleOpacity(byZoom(RINGS_UNTIL_ZOOM to 1f, PINS_FROM_ZOOM to 0f)),
+        PropertyFactory.circleStrokeOpacity(byZoom(RINGS_UNTIL_ZOOM to 1f, PINS_FROM_ZOOM to 0f)),
     )
 
 private fun dotBloom(id: String, source: String, color: Expression, radius: Expression): CircleLayer =
@@ -486,19 +486,28 @@ private fun busiestArea(h3: H3Core, cells: List<HeatCell>): LatLon {
     return LatLon(centres.sumOf { (c, w) -> c.lat * w } / weight, centres.sumOf { (c, w) -> c.lng * w } / weight)
 }
 
+private fun farToNear(city: Float, far: Float, near: Float): Expression =
+    Expression.interpolate(
+        Expression.linear(),
+        Expression.zoom(),
+        Expression.stop(CITY_ZOOM, city),
+        Expression.stop(FAR_ZOOM, far),
+        Expression.stop(NEAR_ZOOM, near),
+    )
+
 private val TRAIL_OPACITY = mapOf(
-    "$TRAIL-off-bloom" to 0.15f,
-    "$TRAIL-off-core" to 0.75f,
-    "$TRAIL-bloom" to 0.3f,
-    "$TRAIL-halo" to 0.6f,
-    "$TRAIL-core" to 1f,
+    "$TRAIL-off-bloom" to farToNear(0.03f, 0.08f, 0.15f),
+    "$TRAIL-off-core" to farToNear(0.35f, 0.5f, 0.75f),
+    "$TRAIL-bloom" to farToNear(0.05f, 0.15f, 0.3f),
+    "$TRAIL-halo" to farToNear(0f, 0f, 0.6f),
+    "$TRAIL-core" to farToNear(0.6f, 0.8f, 1f),
 )
 
 private fun Style.showTrail(shown: Boolean, millis: Long) {
     TRAIL_OPACITY.forEach { (id, opacity) ->
         (getLayer(id) as? LineLayer)?.apply {
             lineOpacityTransition = TransitionOptions(millis, 0)
-            setProperties(PropertyFactory.lineOpacity(if (shown) opacity else 0f))
+            setProperties(PropertyFactory.lineOpacity(if (shown) opacity else Expression.literal(0f)))
         }
     }
 }
@@ -517,6 +526,10 @@ private const val TRAIL = "trail"
 private const val ROUTE = "route"
 private const val ON_STREET = "onStreet"
 private const val MORPH_MAX_ZOOM = 12.5
+private const val CITY_ZOOM = 10f
+private const val FAR_ZOOM = 12f
+private const val NEAR_ZOOM = 14f
+private const val FAR_HOTTEST = 60
 private const val MORPH_MIN_ZOOM = 8.5
 private const val QUICK_MILLIS = 150L
 private const val LOADER_LIFT_DP = 600f
@@ -535,11 +548,11 @@ private const val MARKER = "marker"
 private const val POSITION = "position"
 private const val PLACES = "places"
 private const val CHOSEN = "places-chosen"
-private const val CLUSTERS = "places-clusters"
-private const val POINT_COUNT = "point_count"
-private const val CLUSTER_MAX_ZOOM = 14
-private const val CLUSTER_RADIUS = 44
-private const val CLUSTER_MILLIS = 500
+private const val RINGS_UNTIL_ZOOM = 14.6f
+private const val PINS_FROM_ZOOM = 15.2f
+private const val PLACE_RING_RADIUS = 5f
+private const val CHOSEN_RING_RADIUS = 7f
+private const val PLACE_RING_WIDTH = 2f
 private const val PLACE_ZOOM = 16.0
 private const val PLACE_MILLIS = 600
 private const val PLACE_CARD_DP = 96

@@ -46,11 +46,8 @@ class PaletteContrastTest {
         } + listOf(
             Triple("selected chip against unselected", p.accent, p.panelHigh),
             Triple("selected chip on background", p.accent, p.background),
-        ) + p.pins.flatMapIndexed { index, pin ->
-            listOf(
-                Triple("pin $index on background", pin, p.background),
-                Triple("icon on pin $index", p.onPin, pin),
-            )
-        }
+            Triple("pin on background", p.pin, p.background),
+            Triple("icon on pin", p.onPin, p.pin),
+        )
     }
 }

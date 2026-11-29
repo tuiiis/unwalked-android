@@ -25,9 +25,9 @@ val PinGroups = listOf(CategoryGroup.Food, CategoryGroup.Nature, CategoryGroup.C
 fun pinImage(group: CategoryGroup, selected: Boolean): String = "pin-${group.name}" + if (selected) "-selected" else ""
 
 fun Style.addPins(palette: PaletteColors, icons: Map<CategoryGroup, Painter>, density: Density) {
-    PinGroups.forEachIndexed { index, group ->
+    PinGroups.forEach { group ->
         val icon = icons.getValue(group)
-        addImage(pinImage(group, false), pin(icon, palette.pins[index], palette.onPin, palette.background, 1f, density))
+        addImage(pinImage(group, false), pin(icon, palette.pin, palette.onPin, palette.background, 1f, density))
         addImage(pinImage(group, true), pin(icon, palette.route, palette.background, palette.background, SELECTED_SCALE, density))
     }
 }
