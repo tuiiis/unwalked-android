@@ -417,8 +417,8 @@ private fun PlacesCard(habits: PlaceHabits) {
 
 private fun colour(group: CategoryGroup, p: PaletteColors): Color = when (group) {
     CategoryGroup.Food -> p.warning
-    CategoryGroup.Nature -> Color(0xFF7FD8A6)
-    CategoryGroup.Culture -> Color(0xFFC9A7FF)
+    CategoryGroup.Nature -> p.nature
+    CategoryGroup.Culture -> p.culture
     CategoryGroup.Shops -> p.accent
     else -> p.muted
 }

@@ -23,23 +23,29 @@ fun <T> ChipRow(
 ) {
     Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { option ->
-            FilterChip(
-                selected = option == selected,
-                onClick = { onSelect(option) },
-                label = { Text(label(option), style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false) },
-                colors = FilterChipDefaults.filterChipColors(
-                    containerColor = Palette.Background.copy(alpha = 0.85f),
-                    labelColor = Palette.Foreground,
-                    selectedContainerColor = Palette.AccentDeep,
-                    selectedLabelColor = Palette.Foreground,
-                ),
-                border = FilterChipDefaults.filterChipBorder(
-                    enabled = true,
-                    selected = option == selected,
-                    borderColor = Palette.Line,
-                    selectedBorderColor = Palette.Accent,
-                ),
-            )
+            SelectableChip(label(option), option == selected, { onSelect(option) })
         }
     }
+}
+
+@Composable
+fun SelectableChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false) },
+        colors = FilterChipDefaults.filterChipColors(
+            containerColor = Palette.Background.copy(alpha = 0.85f),
+            labelColor = Palette.Foreground,
+            selectedContainerColor = Palette.AccentDeep,
+            selectedLabelColor = Palette.Foreground,
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = selected,
+            borderColor = Palette.Outline,
+            selectedBorderColor = Palette.Accent,
+        ),
+        modifier = modifier,
+    )
 }

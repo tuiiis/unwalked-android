@@ -12,6 +12,7 @@ data class PaletteColors(
     val panel: Color,
     val panelHigh: Color,
     val line: Color,
+    val outline: Color,
     val foreground: Color,
     val muted: Color,
     val accent: Color,
@@ -22,6 +23,9 @@ data class PaletteColors(
     val danger: Color,
     val onDanger: Color,
     val route: Color,
+    val place: Color,
+    val nature: Color,
+    val culture: Color,
     val heat: List<Color>,
     val isDark: Boolean,
 )
@@ -31,6 +35,7 @@ val DarkColors = PaletteColors(
     panel = Color(0xFF141A26),
     panelHigh = Color(0xFF1B2333),
     line = Color(0xFF2A3446),
+    outline = Color(0xFF66758E),
     foreground = Color(0xFFE3E9F2),
     muted = Color(0xFFA9B4C6),
     accent = Color(0xFF8EC5FF),
@@ -41,6 +46,9 @@ val DarkColors = PaletteColors(
     danger = Color(0xFFF2B8B5),
     onDanger = Color(0xFF3B1513),
     route = Color(0xFFF6C177),
+    place = Color(0xFFCC8F2E),
+    nature = Color(0xFF7FD8A6),
+    culture = Color(0xFFC9A7FF),
     heat = listOf(Color(0xFF1F4E8C), Color(0xFF3B82D6), Color(0xFF8EC5FF), Color(0xFFEAF4FF)),
     isDark = true,
 )
@@ -50,6 +58,7 @@ val LightColors = PaletteColors(
     panel = Color(0xFFFFFFFF),
     panelHigh = Color(0xFFEEF2F7),
     line = Color(0xFFC9D2E0),
+    outline = Color(0xFF7D889B),
     foreground = Color(0xFF141B26),
     muted = Color(0xFF4A5568),
     accent = Color(0xFF1F5FAF),
@@ -60,6 +69,9 @@ val LightColors = PaletteColors(
     danger = Color(0xFFB3261E),
     onDanger = Color(0xFFFFFFFF),
     route = Color(0xFFB07A10),
+    place = Color(0xFF7A4E00),
+    nature = Color(0xFF1E7A4C),
+    culture = Color(0xFF7A4CC2),
     heat = listOf(Color(0xFFCFE1F7), Color(0xFF8EC5FF), Color(0xFF3B82D6), Color(0xFF1F4E8C)),
     isDark = false,
 )
@@ -79,6 +91,9 @@ object Palette {
     val Line: Color
         @Composable @ReadOnlyComposable
         get() = LocalPalette.current.line
+    val Outline: Color
+        @Composable @ReadOnlyComposable
+        get() = LocalPalette.current.outline
     val Foreground: Color
         @Composable @ReadOnlyComposable
         get() = LocalPalette.current.foreground

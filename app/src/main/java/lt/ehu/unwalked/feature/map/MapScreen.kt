@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Search
@@ -102,8 +101,8 @@ private fun SearchBar(onSearch: () -> Unit, onProfile: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .height(52.dp)
-            .background(Palette.Panel, RoundedCornerShape(26.dp))
-            .border(1.dp, Palette.Line, RoundedCornerShape(26.dp)),
+            .background(Palette.Panel, MaterialTheme.shapes.extraLarge)
+            .border(1.dp, Palette.Outline, MaterialTheme.shapes.extraLarge),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(

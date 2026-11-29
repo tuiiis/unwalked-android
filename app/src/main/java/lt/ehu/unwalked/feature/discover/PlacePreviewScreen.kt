@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Place
@@ -61,8 +60,8 @@ fun PlacePreviewScreen(
                 .padding(horizontal = 16.dp, vertical = 8.dp)
                 .fillMaxWidth()
                 .height(52.dp)
-                .background(Palette.Panel, RoundedCornerShape(26.dp))
-                .border(1.dp, Palette.Line, RoundedCornerShape(26.dp))
+                .background(Palette.Panel, MaterialTheme.shapes.extraLarge)
+                .border(1.dp, Palette.Outline, MaterialTheme.shapes.extraLarge)
                 .clickable(role = Role.Button, onClickLabel = "Back to places", onClick = onBack),
             verticalAlignment = Alignment.CenterVertically,
         ) {

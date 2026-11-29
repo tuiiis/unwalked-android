@@ -141,7 +141,7 @@ fun HeatMap(
                 trailLayers(palette).forEach { ready.addLayerBelow(it, if (palette.isDark) MapStyle.DARK_LABELS else MapStyle.LIGHT_LABELS) }
                 routeLayers(palette.route.toArgb()).forEach(ready::addLayer)
                 ready.addSource(GeoJsonSource(PLACES))
-                val placeColor = Expression.switchCase(Expression.get(SELECTED), Expression.color(palette.warning.toArgb()), Expression.color(palette.accent.toArgb()))
+                val placeColor = Expression.switchCase(Expression.get(SELECTED), Expression.color(palette.route.toArgb()), Expression.color(palette.place.toArgb()))
                 ready.addLayer(dotBloom("$PLACES-bloom", PLACES, placeColor, Expression.switchCase(Expression.get(SELECTED), Expression.literal(20f), Expression.literal(10f))))
                 ready.addLayer(dotCore(PLACES, PLACES, placeColor, Expression.switchCase(Expression.get(SELECTED), Expression.literal(7f), Expression.literal(3.5f))))
                 loaded.addOnMapClickListener { tapped ->

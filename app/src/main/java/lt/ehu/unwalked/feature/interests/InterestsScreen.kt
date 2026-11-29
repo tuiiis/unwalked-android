@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -29,6 +27,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import lt.ehu.unwalked.core.ui.components.PrimaryButton
+import lt.ehu.unwalked.core.ui.components.SelectableChip
 import lt.ehu.unwalked.core.ui.theme.Palette
 import lt.ehu.unwalked.domain.recommendation.Interest
 
@@ -54,18 +53,11 @@ fun InterestsScreen(initial: Set<Interest>, onSave: (Set<Interest>) -> Unit, onS
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
             Interest.entries.forEach { interest ->
                 val selected = interest.name in chosen
-                FilterChip(
-                    selected = selected,
-                    onClick = { chosen = if (selected) chosen - interest.name else chosen + interest.name },
-                    label = { Text(interest.label, style = MaterialTheme.typography.labelLarge) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = Palette.Background,
-                        labelColor = Palette.Foreground,
-                        selectedContainerColor = Palette.AccentDeep,
-                        selectedLabelColor = Palette.Foreground,
-                    ),
-                    border = FilterChipDefaults.filterChipBorder(enabled = true, selected = selected, borderColor = Palette.Line, selectedBorderColor = Palette.Accent),
-                    modifier = Modifier.testTag("interest-${interest.name}"),
+                SelectableChip(
+                    interest.label,
+                    selected,
+                    { chosen = if (selected) chosen - interest.name else chosen + interest.name },
+                    Modifier.testTag("interest-${interest.name}"),
                 )
             }
         }

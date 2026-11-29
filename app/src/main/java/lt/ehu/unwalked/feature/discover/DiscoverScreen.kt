@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -123,7 +122,7 @@ fun DiscoverScreen(state: DiscoverUiState, actions: DiscoverActions, focusSearch
                         }
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(26.dp),
+                    shape = MaterialTheme.shapes.extraLarge,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Palette.Panel, focusedContainerColor = Palette.Panel),
                     modifier = Modifier.weight(1f).focusRequester(focus).testTag("query"),
