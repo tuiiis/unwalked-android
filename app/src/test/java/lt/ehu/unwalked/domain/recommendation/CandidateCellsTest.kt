@@ -34,4 +34,21 @@ class CandidateCellsTest {
         assertEquals(19, CandidateCells(h3, 9).around(visited, 500.0).size)
         assertEquals(91, CandidateCells(h3, 10).around(visited, 500.0).size)
     }
+
+    @Test
+    fun skipsCellsWhoseStreetsAreAllWalked() {
+        val home = h3.cellToParent(h3.latLngToCell(54.6872, 25.2797, 11), 10)
+        val walked = h3.cellToChildren(home, 11).toSet()
+        val cells = CandidateCells(h3, 10).around(walked.associateWith { 5 }, walked = walked)
+        assertEquals(6, cells.size)
+        assertTrue(h3.h3ToString(home) !in cells)
+    }
+
+    @Test
+    fun keepsPartlyWalkedCells() {
+        val home = h3.cellToParent(h3.latLngToCell(54.6872, 25.2797, 11), 10)
+        val walked = h3.cellToChildren(home, 11).drop(1).toSet()
+        val cells = CandidateCells(h3, 10).around(walked.associateWith { 5 }, walked = walked)
+        assertEquals(h3.h3ToString(home), cells.first())
+    }
 }

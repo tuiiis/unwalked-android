@@ -37,7 +37,7 @@ enum class Hook(val title: String) {
 
 enum class SortOrder(val label: String) {
     BestMatch("Best match"),
-    Closest("Closest"),
+    Closest("Closest to me"),
 }
 
 enum class CategoryGroup(val label: String) {

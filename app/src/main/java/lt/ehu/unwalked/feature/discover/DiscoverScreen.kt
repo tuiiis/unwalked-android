@@ -21,10 +21,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ViewList
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.LocalCafe
+import androidx.compose.material.icons.outlined.Map
 import androidx.compose.material.icons.outlined.Museum
 import androidx.compose.material.icons.outlined.Park
 import androidx.compose.material.icons.outlined.Place
@@ -32,6 +35,12 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.TravelExplore
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -43,8 +52,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -64,7 +76,6 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import kotlinx.coroutines.delay
-import lt.ehu.unwalked.core.ui.components.ChipRow
 import lt.ehu.unwalked.core.ui.components.MessageState
 import lt.ehu.unwalked.core.ui.components.SkeletonBlock
 import lt.ehu.unwalked.core.ui.theme.Palette
@@ -88,11 +99,14 @@ data class DiscoverActions(
     val onOpenMap: () -> Unit = {},
     val photo: suspend (Recommendation) -> String? = { null },
     val photoCredit: Boolean = false,
+    val map: @Composable (Modifier, List<Recommendation>, (Long?) -> Unit) -> Unit = { _, _, _ -> },
 )
 
 @Composable
 fun DiscoverScreen(state: DiscoverUiState, actions: DiscoverActions, focusSearch: Boolean = false) {
     val focus = remember { FocusRequester() }
+    var showMap by rememberSaveable { mutableStateOf(false) }
+    var filtersOpen by remember { mutableStateOf(false) }
     LaunchedEffect(focusSearch) { if (focusSearch) runCatching { focus.requestFocus() } }
     Box(Modifier.fillMaxSize().background(Palette.Background)) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -101,7 +115,7 @@ fun DiscoverScreen(state: DiscoverUiState, actions: DiscoverActions, focusSearch
                 OutlinedTextField(
                     value = state.query,
                     onValueChange = actions.onQuery,
-                    placeholder = { Text("Search places") },
+                    placeholder = { Text("Search", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                     trailingIcon = {
                         if (state.query.isNotEmpty()) {
@@ -114,11 +128,31 @@ fun DiscoverScreen(state: DiscoverUiState, actions: DiscoverActions, focusSearch
                     colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Palette.Panel, focusedContainerColor = Palette.Panel),
                     modifier = Modifier.weight(1f).focusRequester(focus).testTag("query"),
                 )
+                Box {
+                    val filtered = state.group != CategoryGroup.All || state.order != SortOrder.BestMatch
+                    IconButton(onClick = { filtersOpen = true }, modifier = Modifier.testTag("filters")) {
+                        BadgedBox(badge = { if (filtered) Badge(containerColor = Palette.Accent) }) {
+                            Icon(Icons.Outlined.Tune, contentDescription = "Filters", tint = if (filtered) Palette.Accent else Palette.Foreground)
+                        }
+                    }
+                    FiltersMenu(filtersOpen, state, actions) { filtersOpen = false }
+                }
+                IconButton(onClick = { showMap = !showMap }, modifier = Modifier.testTag("toggleMap")) {
+                    Icon(
+                        if (showMap) Icons.AutoMirrored.Outlined.ViewList else Icons.Outlined.Map,
+                        contentDescription = if (showMap) "Show list" else "Show on map",
+                        tint = if (showMap) Palette.Accent else Palette.Foreground,
+                    )
+                }
             }
-            Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                ChipRow(CategoryGroup.entries - CategoryGroup.Other, state.group, { it.label }, actions.onGroup)
+            val ready = state.content as? DiscoverContent.Ready
+            if (showMap && ready != null) {
+                actions.map(Modifier.weight(1f).padding(top = 8.dp), ready.items) { id ->
+                    ready.items.firstOrNull { it.place.id == id }?.let(actions.onOpen)
+                }
+            } else {
+                Content(state, actions, Modifier.weight(1f).padding(top = 8.dp))
             }
-            Content(state, actions, Modifier.weight(1f))
         }
         state.justHidden?.let { hidden ->
             LaunchedEffect(hidden) {
@@ -162,7 +196,6 @@ private fun Content(state: DiscoverUiState, actions: DiscoverActions, modifier: 
         ) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ChipRow(SortOrder.entries, state.order, { it.label }, actions.onOrder)
                     Text(
                         when (content.items.size) {
                             0 -> "No matches"
@@ -278,4 +311,39 @@ private fun icon(group: CategoryGroup): ImageVector = when (group) {
     CategoryGroup.Culture -> Icons.Outlined.Museum
     CategoryGroup.Shops -> Icons.Outlined.Storefront
     else -> Icons.Outlined.Place
+}
+
+@Composable
+private fun FiltersMenu(open: Boolean, state: DiscoverUiState, actions: DiscoverActions, onDismiss: () -> Unit) {
+    DropdownMenu(expanded = open, onDismissRequest = onDismiss, containerColor = Palette.Panel) {
+        MenuSection("Show")
+        (CategoryGroup.entries - CategoryGroup.Other).forEach { group ->
+            MenuChoice(group.label, group == state.group) {
+                actions.onGroup(group)
+                onDismiss()
+            }
+        }
+        HorizontalDivider(color = Palette.Line)
+        MenuSection("Sort by")
+        SortOrder.entries.forEach { order ->
+            MenuChoice(order.label, order == state.order) {
+                actions.onOrder(order)
+                onDismiss()
+            }
+        }
+    }
+}
+
+@Composable
+private fun MenuSection(title: String) {
+    Text(title, style = MaterialTheme.typography.labelMedium, color = Palette.Muted, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+}
+
+@Composable
+private fun MenuChoice(label: String, selected: Boolean, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(label, color = if (selected) Palette.Accent else Palette.Foreground) },
+        onClick = onClick,
+        trailingIcon = { if (selected) Icon(Icons.Outlined.Check, contentDescription = "Selected", tint = Palette.Accent) },
+    )
 }

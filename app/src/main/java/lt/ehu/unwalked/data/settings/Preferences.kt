@@ -4,6 +4,7 @@ import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import lt.ehu.unwalked.domain.recommendation.Interest
 
 enum class Retention(val label: String, val days: Long?) {
     Forever("Forever", null),
@@ -19,16 +20,30 @@ class Preferences(context: Context) {
     private val mutableRecording = MutableStateFlow(prefs.getBoolean(RECORDING, false))
     private val mutableSnoozedUntil = MutableStateFlow(prefs.getLong(SNOOZE, 0L))
     private val mutableFoundSomethingNew = MutableStateFlow(prefs.getBoolean(FOUND_NEW, false))
+    private val mutableInterests = MutableStateFlow(
+        prefs.getStringSet(INTERESTS, emptySet()).orEmpty().mapNotNull { name -> Interest.entries.firstOrNull { it.name == name } }.toSet(),
+    )
 
     val studyConsent: StateFlow<Boolean> = mutableStudyConsent.asStateFlow()
     val retention: StateFlow<Retention> = mutableRetention.asStateFlow()
     val recording: StateFlow<Boolean> = mutableRecording.asStateFlow()
     val reminderSnoozedUntil: StateFlow<Long> = mutableSnoozedUntil.asStateFlow()
     val foundSomethingNew: StateFlow<Boolean> = mutableFoundSomethingNew.asStateFlow()
+    val interests: StateFlow<Set<Interest>> = mutableInterests.asStateFlow()
+    val interestsAsked: Boolean get() = prefs.getBoolean(INTERESTS_ASKED, false)
 
     fun setStudyConsent(value: Boolean) = save(STUDY, value) { mutableStudyConsent.value = it }
     fun setRecording(value: Boolean) = save(RECORDING, value) { mutableRecording.value = it }
     fun setFoundSomethingNew(value: Boolean) = save(FOUND_NEW, value) { mutableFoundSomethingNew.value = it }
+
+    fun setInterests(value: Set<Interest>) {
+        prefs.edit().putStringSet(INTERESTS, value.map { it.name }.toSet()).putBoolean(INTERESTS_ASKED, true).apply()
+        mutableInterests.value = value
+    }
+
+    fun skipInterests() {
+        prefs.edit().putBoolean(INTERESTS_ASKED, true).apply()
+    }
 
     fun setRetention(value: Retention) {
         prefs.edit().putString(RETENTION, value.name).apply()
@@ -51,5 +66,7 @@ class Preferences(context: Context) {
         const val RECORDING = "recording"
         const val SNOOZE = "reminder_snoozed_until"
         const val FOUND_NEW = "found_something_new"
+        const val INTERESTS = "interests"
+        const val INTERESTS_ASKED = "interests_asked"
     }
 }

@@ -64,6 +64,7 @@ import lt.ehu.unwalked.feature.discover.DiscoverActions
 import lt.ehu.unwalked.feature.discover.DiscoverScreen
 import lt.ehu.unwalked.feature.discover.DiscoverViewModel
 import lt.ehu.unwalked.feature.discover.PlacePreviewScreen
+import lt.ehu.unwalked.feature.interests.InterestsScreen
 import lt.ehu.unwalked.feature.map.MapActions
 import lt.ehu.unwalked.feature.map.MapScreen
 import lt.ehu.unwalked.feature.map.MapViewModel
@@ -78,6 +79,7 @@ import lt.ehu.unwalked.feature.walk.RouteViewModel
 import lt.ehu.unwalked.feature.walk.WalkActions
 import lt.ehu.unwalked.feature.walk.WalkScreen
 import lt.ehu.unwalked.feature.walk.WalkViewModel
+import lt.ehu.unwalked.tracking.CurrentPosition
 import lt.ehu.unwalked.tracking.LocationService
 import lt.ehu.unwalked.tracking.Permissions
 
@@ -138,11 +140,13 @@ private fun MainFlow(container: AppContainer) {
     val entry by nav.currentBackStackEntryAsState()
     val destination = entry?.destination
     val calculator = remember { StatsCalculator(childrenPerArea = 343, gazetteer = { container.gazetteer }) }
+    val start = remember { if (container.preferences.interestsAsked) MapHome else Interests }
 
     Scaffold(
         containerColor = Palette.Background,
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
+            if (destination?.hasRoute(Interests::class) == true) return@Scaffold
             NavigationBar(containerColor = Palette.Panel) {
                 tabs.forEach { tab ->
                     val selected = destination?.hasRoute(tab.type) == true ||
@@ -161,7 +165,7 @@ private fun MainFlow(container: AppContainer) {
     ) { padding ->
         NavHost(
             nav,
-            startDestination = MapHome,
+            startDestination = start,
             modifier = Modifier.padding(padding),
             enterTransition = Motion.enter,
             exitTransition = Motion.exit,
@@ -169,6 +173,23 @@ private fun MainFlow(container: AppContainer) {
             popExitTransition = Motion.popExit,
         ) {
             composable<MapHome> { MapRoute(container, nav, calculator) }
+            composable<Interests> {
+                val interests by container.preferences.interests.collectAsStateWithLifecycle()
+                val done = {
+                    if (nav.previousBackStackEntry == null) nav.navigate(MapHome) { popUpTo<Interests> { inclusive = true } } else nav.popBackStack()
+                }
+                InterestsScreen(
+                    interests,
+                    onSave = {
+                        container.preferences.setInterests(it)
+                        done()
+                    },
+                    onSkip = {
+                        container.preferences.skipInterests()
+                        done()
+                    },
+                )
+            }
             composable<Stats> {
                 val vm = rememberViewModel { StatsViewModel(container.history, calculator, container.places, container.h3) }
                 val state by vm.state.collectAsStateWithLifecycle()
@@ -228,6 +249,9 @@ private fun MainFlow(container: AppContainer) {
             }
             composable<Discover> { backStack ->
                 val args = backStack.toRoute<Discover>()
+                val appContext = LocalContext.current.applicationContext
+                val cells by container.history.cells.collectAsStateWithLifecycle(emptyList())
+                val streaks by container.shownStreaks.collectAsStateWithLifecycle()
                 val vm = rememberViewModel {
                     DiscoverViewModel(
                         container.history,
@@ -240,6 +264,8 @@ private fun MainFlow(container: AppContainer) {
                         since = { container.shownSince.value },
                         novelty = container.history,
                         checkVisits = { container.feedback.checkVisits(container.history.stays()) },
+                        position = CurrentPosition(appContext, container.history::lastKnownPosition)::get,
+                        interests = container.preferences.interests,
                     )
                 }
                 val state by vm.state.collectAsStateWithLifecycle()
@@ -262,6 +288,19 @@ private fun MainFlow(container: AppContainer) {
                         onRetry = vm::load,
                         onWiden = vm::widen,
                         onOpenMap = { nav.popBackStack() },
+                        map = { modifier, items, onSelect ->
+                            HeatMap(
+                                container.h3,
+                                cells.map { lt.ehu.unwalked.core.ui.map.HeatCell(it.h3, it.passes) },
+                                modifier,
+                                streaks = streaks,
+                                walkedStreets = container.walkedStreets::lines,
+                                showLoading = false,
+                                places = items.map { MapPlace(it.place.id, it.place.lat, it.place.lon) },
+                                fitToPlaces = true,
+                                onPlaceClick = onSelect,
+                            )
+                        },
                     ),
                     focusSearch = args.focusSearch,
                 )
@@ -291,6 +330,7 @@ private fun MainFlow(container: AppContainer) {
             }
             composable<Privacy> {
                 val context = LocalContext.current
+                val interests by container.preferences.interests.collectAsStateWithLifecycle()
                 val vm = rememberViewModel {
                     PrivacyViewModel(container.preferences, container.history, container.auth, container.database.feedbackOutbox(), container.errors, { LocationService.stop(context) }, SampleWalks(container.routes))
                 }
@@ -315,6 +355,8 @@ private fun MainFlow(container: AppContainer) {
                         onCancelTask = vm::cancelTask,
                         onSample = vm::loadSample,
                         onSignOut = vm::signOut,
+                        onInterests = { nav.navigate(Interests) },
+                        interests = interests.joinToString { it.label },
                     ),
                 )
             }

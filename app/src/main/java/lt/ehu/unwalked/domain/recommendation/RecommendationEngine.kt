@@ -53,6 +53,8 @@ class RecommendationEngine(private val walkingMetresPerMinute: Double = 80.0, pr
         query: String,
         group: CategoryGroup,
         order: SortOrder,
+        here: HabitualPoint? = null,
+        interests: Set<Interest> = emptySet(),
     ): List<Recommendation> {
         val needle = query.trim().lowercase()
         val filtered = recommendations.filter { recommendation ->
@@ -60,8 +62,18 @@ class RecommendationEngine(private val walkingMetresPerMinute: Double = 80.0, pr
                 (needle.isEmpty() || recommendation.place.name.lowercase().contains(needle) || recommendation.place.category.replace('_', ' ').contains(needle))
         }
         return when (order) {
-            SortOrder.BestMatch -> filtered.sortedWith(compareBy<Recommendation> { it.hook.ordinal }.thenByDescending { it.timesPassed }.thenBy { it.metresFromHabitual })
-            SortOrder.Closest -> filtered.sortedBy { it.metresFromHabitual }
+            SortOrder.BestMatch -> filtered.sortedWith(
+                compareByDescending<Recommendation> { item -> interests.any { it.matches(item.place.category) } }
+                    .thenBy { it.hook.ordinal }
+                    .thenByDescending { it.timesPassed }
+                    .thenBy { it.metresFromHabitual },
+            )
+
+            SortOrder.Closest -> if (here == null) {
+                filtered.sortedBy { it.metresFromHabitual }
+            } else {
+                filtered.sortedBy { GeoMath.distanceMeters(here.lat, here.lon, it.place.lat, it.place.lon) }
+            }
         }
     }
 

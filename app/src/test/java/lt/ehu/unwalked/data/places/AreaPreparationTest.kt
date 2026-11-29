@@ -39,7 +39,7 @@ class AreaPreparationTest {
         answer(200, "Ready")
         var told = 0
 
-        places.prepareAreas(oldTown) { told++ }
+        places.prepareAreas(oldTown, onLoading = { told++ })
 
         assertEquals(1, told)
         assertEquals(3, server.requestCount)
@@ -47,11 +47,36 @@ class AreaPreparationTest {
     }
 
     @Test
+    fun reportsEachAreaThatFinishesWhileOthersStillLoad() = runTest {
+        val first = h3.latLngToCellAddress(54.8972, 23.8861, 11)
+        val second = h3.latLngToCellAddress(54.6872, 25.2797, 11)
+        val areaOf = { cell: String -> h3.h3ToString(h3.cellToParent(h3.stringToH3(cell), 5)) }
+        server.dispatcher = object : mockwebserver3.Dispatcher() {
+            var polls = 0
+            override fun dispatch(request: mockwebserver3.RecordedRequest): MockResponse {
+                val cell = request.url.encodedPath.substringAfterLast('/')
+                val status = when {
+                    request.method == "PUT" -> "Loading"
+                    cell == areaOf(first) -> "Ready"
+                    else -> if (++polls < 3) "Loading" else "Ready"
+                }
+                return MockResponse.Builder().code(200).body("""{"cell":"$cell","status":"$status"}""").build()
+            }
+        }
+        var ready = 0
+
+        places.prepareAreas(listOf(first, first, second), onAreaReady = { ready++ })
+
+        assertEquals(1, ready)
+        assertEquals("PUT /api/v1/areas/${areaOf(first)}", server.takeRequest().let { "${it.method} ${it.url.encodedPath}" })
+    }
+
+    @Test
     fun readyAreaNeedsOneRequest() = runTest {
         answer(200, "Ready")
         var told = 0
 
-        places.prepareAreas(oldTown) { told++ }
+        places.prepareAreas(oldTown, onLoading = { told++ })
 
         assertEquals(0, told)
         assertEquals(1, server.requestCount)

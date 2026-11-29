@@ -80,6 +80,7 @@ fun HeatMap(
     marker: MapMarker? = null,
     position: MapMarker? = null,
     fitToRoute: Boolean = false,
+    fitToPlaces: Boolean = false,
     coveredBottom: Float = 0f,
     initialCentre: LatLon = LatLon.VILNIUS,
     walkedStreets: suspend (List<Streak>) -> List<GlowLine> = { emptyList() },
@@ -138,53 +139,23 @@ fun HeatMap(
                 ready.addSource(GeoJsonSource(MARKER))
                 ready.addSource(GeoJsonSource(POSITION))
                 trailLayers(palette).forEach { ready.addLayerBelow(it, if (palette.isDark) MapStyle.DARK_LABELS else MapStyle.LIGHT_LABELS) }
-                ready.addLayer(
-                    LineLayer("$ROUTE-casing", ROUTE).withProperties(
-                        PropertyFactory.lineColor(palette.background.toArgb()),
-                        PropertyFactory.lineWidth(8f),
-                        PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
-                        PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
-                    ),
-                )
-                ready.addLayer(
-                    LineLayer(ROUTE, ROUTE).withProperties(
-                        PropertyFactory.lineColor(palette.route.toArgb()),
-                        PropertyFactory.lineWidth(4.5f),
-                        PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
-                        PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
-                    ),
-                )
+                routeLayers(palette.route.toArgb()).forEach(ready::addLayer)
                 ready.addSource(GeoJsonSource(PLACES))
-                ready.addLayer(
-                    CircleLayer(PLACES, PLACES).withProperties(
-                        PropertyFactory.circleRadius(Expression.switchCase(Expression.get(SELECTED), Expression.literal(9f), Expression.literal(6f))),
-                        PropertyFactory.circleColor(Expression.switchCase(Expression.get(SELECTED), Expression.color(palette.warning.toArgb()), Expression.color(palette.accent.toArgb()))),
-                        PropertyFactory.circleStrokeColor(palette.background.toArgb()),
-                        PropertyFactory.circleStrokeWidth(2.5f),
-                    ),
-                )
+                val placeColor = Expression.switchCase(Expression.get(SELECTED), Expression.color(palette.warning.toArgb()), Expression.color(palette.accent.toArgb()))
+                ready.addLayer(dotBloom("$PLACES-bloom", PLACES, placeColor, Expression.switchCase(Expression.get(SELECTED), Expression.literal(20f), Expression.literal(10f))))
+                ready.addLayer(dotCore(PLACES, PLACES, placeColor, Expression.switchCase(Expression.get(SELECTED), Expression.literal(7f), Expression.literal(3.5f))))
                 loaded.addOnMapClickListener { tapped ->
                     val screen = loaded.projection.toScreenLocation(tapped)
                     val hit = loaded.queryRenderedFeatures(RectF(screen.x - TAP_SLOP, screen.y - TAP_SLOP, screen.x + TAP_SLOP, screen.y + TAP_SLOP), PLACES).firstOrNull()
                     currentOnPlaceClick(hit?.getNumberProperty(PLACE_ID)?.toLong())
                     hit != null
                 }
-                ready.addLayer(
-                    CircleLayer(MARKER, MARKER).withProperties(
-                        PropertyFactory.circleRadius(9f),
-                        PropertyFactory.circleColor(palette.warning.toArgb()),
-                        PropertyFactory.circleStrokeColor(palette.background.toArgb()),
-                        PropertyFactory.circleStrokeWidth(3f),
-                    ),
-                )
-                ready.addLayer(
-                    CircleLayer(POSITION, POSITION).withProperties(
-                        PropertyFactory.circleRadius(8f),
-                        PropertyFactory.circleColor(android.graphics.Color.WHITE),
-                        PropertyFactory.circleStrokeColor(palette.accent.toArgb()),
-                        PropertyFactory.circleStrokeWidth(4f),
-                    ),
-                )
+                val markerColor = Expression.color(palette.warning.toArgb())
+                ready.addLayer(dotBloom("$MARKER-bloom", MARKER, markerColor, Expression.literal(24f)))
+                ready.addLayer(dotCore(MARKER, MARKER, markerColor, Expression.literal(7f)))
+                val positionColor = Expression.color(palette.accent.toArgb())
+                ready.addLayer(dotBloom("$POSITION-bloom", POSITION, positionColor, Expression.literal(22f)))
+                ready.addLayer(dotCore(POSITION, POSITION, positionColor, Expression.literal(6f)))
                 style = ready
             }
         }
@@ -253,6 +224,17 @@ fun HeatMap(
             val bounds = LatLngBounds.Builder().includes(route.map { LatLng(it.lat, it.lon) }).build()
             map?.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, 120, 160, 120, 120 + (mapView.height * coveredBottom).toInt()))
         }
+    }
+
+    LaunchedEffect(style, places, fitToPlaces) {
+        val target = map ?: return@LaunchedEffect
+        if (style == null || !fitToPlaces || places.isEmpty()) return@LaunchedEffect
+        val update = if (places.size == 1) {
+            CameraUpdateFactory.newLatLngZoom(LatLng(places[0].lat, places[0].lon), 15.0)
+        } else {
+            CameraUpdateFactory.newLatLngBounds(LatLngBounds.Builder().includes(places.map { LatLng(it.lat, it.lon) }).build(), 100)
+        }
+        target.moveCamera(update)
     }
 
     LaunchedEffect(style, marker) {
@@ -376,6 +358,41 @@ private fun trailLayer(id: String, onStreet: Boolean, width: Expression, blur: E
                 PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
             ).toTypedArray(),
         )
+
+private fun routeLayers(color: Int): List<LineLayer> = listOf(
+    routeLayer("$ROUTE-bloom", color, width = byZoom(10f to 14f, 14f to 20f, 17f to 34f), blur = byZoom(10f to 10f, 14f to 15f, 17f to 26f), opacity = 0.55f),
+    routeLayer("$ROUTE-halo", color, width = byZoom(10f to 6f, 14f to 8f, 17f to 12f), blur = byZoom(10f to 3f, 14f to 4f, 17f to 6f), opacity = 0.85f),
+    routeLayer(ROUTE, color, width = byZoom(10f to 2f, 14f to 2.8f, 17f to 4f), blur = null, opacity = 1f),
+)
+
+private fun routeLayer(id: String, color: Int, width: Expression, blur: Expression?, opacity: Float): LineLayer =
+    LineLayer(id, ROUTE).withProperties(
+        *listOfNotNull(
+            PropertyFactory.lineColor(color),
+            PropertyFactory.lineWidth(width),
+            blur?.let { PropertyFactory.lineBlur(it) },
+            PropertyFactory.lineOpacity(opacity),
+            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+            PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
+        ).toTypedArray(),
+    )
+
+private fun dotBloom(id: String, source: String, color: Expression, radius: Expression): CircleLayer =
+    CircleLayer(id, source).withProperties(
+        PropertyFactory.circleRadius(radius),
+        PropertyFactory.circleColor(color),
+        PropertyFactory.circleBlur(1f),
+        PropertyFactory.circleOpacity(0.7f),
+    )
+
+private fun dotCore(id: String, source: String, color: Expression, radius: Expression): CircleLayer =
+    CircleLayer(id, source).withProperties(
+        PropertyFactory.circleRadius(radius),
+        PropertyFactory.circleColor(color),
+        PropertyFactory.circleStrokeColor(color),
+        PropertyFactory.circleStrokeOpacity(0.5f),
+        PropertyFactory.circleStrokeWidth(2f),
+    )
 
 private fun busiestArea(h3: H3Core, cells: List<HeatCell>): LatLon {
     val area = cells.groupBy { h3.cellToParent(it.cell, BUSIEST_AREA_RESOLUTION) }.maxBy { (_, inside) -> inside.sumOf { it.passes } }.value

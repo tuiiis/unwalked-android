@@ -26,7 +26,7 @@ class PhotoPrefetch(
     suspend fun warm(limit: Int = LIMIT): Int {
         val habits = habitual.habitual()
         if (habits.visited.isEmpty()) return 0
-        val cells = candidates.around(habits.usual, RecommendationEngine.MAX_METRES_FROM_USUAL)
+        val cells = candidates.around(habits.usual, RecommendationEngine.MAX_METRES_FROM_USUAL, habits.visited)
         places.prepareAreas(cells)
         val found = places.inCells(cells, PLACE_LIMIT) as? Outcome.Success ?: return 0
         val ranked = engine.rank(found.value, habits.visited, habits.centres, emptySet())

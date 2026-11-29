@@ -60,6 +60,8 @@ data class PrivacyActions(
     val onDelete: () -> Unit = {},
     val onSample: () -> Unit = {},
     val onSignOut: () -> Unit = {},
+    val onInterests: () -> Unit = {},
+    val interests: String = "",
 )
 
 @Composable
@@ -101,6 +103,8 @@ fun PrivacyScreen(state: PrivacyUiState, online: Boolean, actions: PrivacyAction
         )
         Divider()
         SectionTitle("Account")
+        LinkRow("Your interests", actions.interests.ifEmpty { "Not chosen yet" }, onClick = actions.onInterests)
+        Divider()
         LinkRow("Sign out", state.email ?: "", onClick = actions.onSignOut)
         Divider()
         SectionTitle("Developer options")

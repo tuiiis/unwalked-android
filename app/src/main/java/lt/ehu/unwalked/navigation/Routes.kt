@@ -23,3 +23,5 @@ import kotlinx.serialization.Serializable
 @Serializable data class PlacePreview(val id: Long, val name: String, val category: String, val reason: String, val lat: Double, val lon: Double)
 
 @Serializable data object Privacy
+
+@Serializable data object Interests

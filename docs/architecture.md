@@ -79,7 +79,8 @@ Navigation Compose with type-safe routes (`navigation/Routes.kt`).
 | `Stats` | Stats for a month, a quarter, a year or all time | none |
 | `Walk` | Form for a walk of a set length | none |
 | `RoutePreview` | Built route on the map with its numbers | `kilometres`, `shape`, `preference`, optional destination `toLat`, `toLon` |
-| `Discover` | Places for you: search, category filter, sort | `focusSearch` |
+| `Interests` | Topics the user likes, asked once after sign-in and from Data and privacy | none |
+| `Discover` | Places for you: search, filter menu with category and sort, list or map | `focusSearch` |
 | `PlacePreview` | One place on the map with its photo and a route to it | `id`, `name`, `category`, `reason`, `lat`, `lon` |
 | `Privacy` | Data and privacy settings, export, delete, sign out | none |
 
@@ -113,7 +114,11 @@ The result is cached in memory and on disk per set of walks, so switching the pe
 
 ## Places outside Vilnius
 
-The server catalogue starts with Vilnius. Before the app asks for places it turns the cells it is about to query into their H3 parents of resolution 5, areas of about 250 km², and sends `PUT /api/v1/areas/{cell}` for each, at most seven. An area that is ready answers at once. A new area is loaded on the server from OpenStreetMap, and Places for you shows "Loading places for your area" while the app polls every five seconds for up to three minutes. Route planning and the photo prefetch only start the load and never wait for it. The area is the only location the app sends, and it is too coarse to tell where a person lives.
+The server catalogue starts with Vilnius. Before the app asks for places it turns the cells it is about to query into their H3 parents of resolution 5, areas of about 250 km², and sends `PUT /api/v1/areas/{cell}` for each, at most seven, starting with the area that holds most of the user's streets. An area that is ready answers at once. A new area is loaded on the server from OpenStreetMap, and Places for you shows "Loading places for your area" while the app polls every five seconds for up to three minutes. The list appears as soon as the first area is ready and is refreshed each time another one finishes. The server sends at most two Overpass queries at a time and moves to the next mirror at once when one is busy or silent. Route planning and the photo prefetch only start the load and never wait for it. The area is the only location the app sends, and it is too coarse to tell where a person lives.
+
+## Which places are asked for
+
+The app sends the server the H3 cells of resolution 10 around the usual streets, at most 500, and leaves out cells whose every street the user has already walked, because they cannot hold anything new. The cells go in requests of 100, each returning up to 200 places, so busy streets the user knows do not use up the whole answer.
 
 ## Place photos
 

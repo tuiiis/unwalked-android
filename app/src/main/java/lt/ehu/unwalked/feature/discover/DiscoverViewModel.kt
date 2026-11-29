@@ -2,6 +2,7 @@ package lt.ehu.unwalked.feature.discover
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -17,7 +18,9 @@ import lt.ehu.unwalked.data.local.HiddenPlaceEntity
 import lt.ehu.unwalked.data.places.PlacesRepository
 import lt.ehu.unwalked.domain.recommendation.CandidateCells
 import lt.ehu.unwalked.domain.recommendation.CategoryGroup
+import lt.ehu.unwalked.domain.recommendation.HabitualPoint
 import lt.ehu.unwalked.domain.recommendation.HabitualSource
+import lt.ehu.unwalked.domain.recommendation.Interest
 import lt.ehu.unwalked.domain.recommendation.NoveltySource
 import lt.ehu.unwalked.domain.recommendation.Recommendation
 import lt.ehu.unwalked.domain.recommendation.RecommendationEngine
@@ -51,6 +54,8 @@ class DiscoverViewModel(
     private val since: () -> Long = { 0L },
     private val novelty: NoveltySource = NoveltySource.None,
     private val checkVisits: suspend () -> Unit = {},
+    private val position: suspend () -> HabitualPoint? = { null },
+    private val interests: StateFlow<Set<Interest>> = MutableStateFlow(emptySet()),
 ) : ViewModel() {
     private val query = MutableStateFlow("")
     private val group = MutableStateFlow(CategoryGroup.All)
@@ -58,20 +63,22 @@ class DiscoverViewModel(
     private val loaded = MutableStateFlow<DiscoverContent>(DiscoverContent.Loading)
     private val justHidden = MutableStateFlow<Recommendation?>(null)
     private val all = MutableStateFlow<List<Recommendation>>(emptyList())
+    private var loading: Job? = null
+    private val here = MutableStateFlow<HabitualPoint?>(null)
 
     val state: StateFlow<DiscoverUiState> = combine(
-        combine(query, group, order) { q, g, o -> Triple(q, g, o) },
+        combine(query, group, order, here, interests) { q, g, o, h, i -> Filters(q, g, o, h, i) },
         loaded,
         all,
         hidden.hiddenIds(now()),
         justHidden,
-    ) { (q, g, o), content, items, hiddenIds, lastHidden ->
+    ) { (q, g, o, h, i), content, items, hiddenIds, lastHidden ->
         val visible = items.filter { it.place.id !in hiddenIds }
         DiscoverUiState(
             query = q,
             group = g,
             order = o,
-            content = if (content is DiscoverContent.Ready) DiscoverContent.Ready(engine.filter(visible, q, g, o), visible.size, content.radiusMetres) else content,
+            content = if (content is DiscoverContent.Ready) DiscoverContent.Ready(engine.filter(visible, q, g, o, h, i), visible.size, content.radiusMetres) else content,
             justHidden = lastHidden,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DiscoverUiState())
@@ -84,27 +91,31 @@ class DiscoverViewModel(
 
     fun load(radiusMetres: Double = RecommendationEngine.MAX_METRES_FROM_USUAL) {
         loaded.value = DiscoverContent.Loading
-        viewModelScope.launch {
+        loading?.cancel()
+        loading = viewModelScope.launch {
             checkVisits()
             val habits = habitual.habitual(since())
             if (habits.visited.isEmpty()) {
                 loaded.value = DiscoverContent.NoHistory
                 return@launch
             }
-            val cells = candidates.around(habits.usual, radiusMetres)
-            places.prepareAreas(cells) { loaded.value = DiscoverContent.LoadingArea }
-            when (val result = places.inCells(cells, LIMIT)) {
-                is Outcome.Success -> {
-                    val ranked = engine.rank(result.value, habits.visited, habits.centres, emptySet(), radiusMetres)
-                    all.value = novelty.withNovelty(ranked, result.value, now())
-                    loaded.value = DiscoverContent.Ready(emptyList(), 0, radiusMetres)
-                }
+            val cells = candidates.around(habits.usual, radiusMetres, habits.visited)
+            val show: suspend () -> Unit = {
+                when (val result = places.inCells(cells, LIMIT)) {
+                    is Outcome.Success -> {
+                        val ranked = engine.rank(result.value, habits.visited, habits.centres, emptySet(), radiusMetres)
+                        all.value = novelty.withNovelty(ranked, result.value, now())
+                        loaded.value = DiscoverContent.Ready(emptyList(), 0, radiusMetres)
+                    }
 
-                is Outcome.Failure -> {
-                    loaded.value = DiscoverContent.Failed(ErrorReporter.userText(result.error))
-                    errors.log(result.error)
+                    is Outcome.Failure -> {
+                        if (loaded.value !is DiscoverContent.Ready) loaded.value = DiscoverContent.Failed(ErrorReporter.userText(result.error))
+                        errors.log(result.error)
+                    }
                 }
             }
+            places.prepareAreas(cells, onLoading = { loaded.value = DiscoverContent.LoadingArea }, onAreaReady = show)
+            show()
         }
     }
 
@@ -118,6 +129,7 @@ class DiscoverViewModel(
 
     fun onOrder(value: SortOrder) {
         order.value = value
+        if (value == SortOrder.Closest) viewModelScope.launch { here.value = position() }
     }
 
     fun notNow(item: Recommendation) {
@@ -141,6 +153,8 @@ class DiscoverViewModel(
     fun go(item: Recommendation) {
         viewModelScope.launch { feedback.accepted(TYPE, item) }
     }
+
+    private data class Filters(val query: String, val group: CategoryGroup, val order: SortOrder, val here: HabitualPoint?, val interests: Set<Interest>)
 
     companion object {
         const val TYPE = "nearby_new_place"
