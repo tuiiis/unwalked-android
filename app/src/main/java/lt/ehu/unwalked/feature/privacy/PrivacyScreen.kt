@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,10 +28,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +39,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -46,8 +48,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import lt.ehu.unwalked.BuildConfig
+import lt.ehu.unwalked.core.ui.components.readableWidth
 import lt.ehu.unwalked.core.ui.theme.Palette
 import lt.ehu.unwalked.data.settings.Retention
+import lt.ehu.unwalked.data.settings.ThemeMode
 
 data class PrivacyActions(
     val onBack: () -> Unit = {},
@@ -62,54 +66,61 @@ data class PrivacyActions(
     val onSignOut: () -> Unit = {},
     val onInterests: () -> Unit = {},
     val interests: String = "",
+    val theme: ThemeMode = ThemeMode.System,
+    val onTheme: (ThemeMode) -> Unit = {},
 )
 
 @Composable
 fun PrivacyScreen(state: PrivacyUiState, online: Boolean, actions: PrivacyActions) {
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
     var chooseRetention by rememberSaveable { mutableStateOf(false) }
+    var chooseTheme by rememberSaveable { mutableStateOf(false) }
     var timelineGuide by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().background(Palette.Background).statusBarsPadding().verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().readableWidth().background(Palette.Background).statusBarsPadding().verticalScroll(rememberScrollState())) {
         Row(Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = actions.onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
             Text("Data and privacy", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
         }
-        LinkRow("Keep history", state.retention.label, onClick = { chooseRetention = true })
-        Divider()
-        LinkRow("Export my data", "JSON file with your visits and walked streets", enabled = !state.busy, onClick = actions.onExport)
-        Divider()
-        LinkRow(
-            "Import Google Timeline",
-            "Timeline.json exported from Android settings. Only walks are added",
-            enabled = !state.busy,
-            onClick = { timelineGuide = true },
-        )
-        Divider()
-        LinkRow(
-            "Delete all location history",
-            if (online) "Visits, walked streets and statistics" else "Needs an internet connection",
-            color = MaterialTheme.colorScheme.error,
-            enabled = online && !state.busy,
-            onClick = { confirmDelete = true },
-            tag = "deleteHistory",
-        )
-        Divider()
-        SectionTitle("Study")
-        SwitchRow(
-            "Help the study",
-            "Send anonymous reactions to recommendations: whether you opened a place, chose Not now or later went there, its category and how new it was for you as low, medium or high. Never your location.",
-            state.studyConsent,
-            actions.onStudyConsent,
-        )
-        Divider()
-        SectionTitle("Account")
-        LinkRow("Your interests", actions.interests.ifEmpty { "Not chosen yet" }, onClick = actions.onInterests)
-        Divider()
-        LinkRow("Sign out", state.email ?: "", onClick = actions.onSignOut)
-        Divider()
-        SectionTitle("Developer options")
-        LinkRow("Generate sample walks", "Half a year of walks on real streets near your last recorded location. Needs internet", enabled = !state.busy, onClick = actions.onSample)
-        Divider()
+        Group("History") {
+            LinkRow("Keep history", state.retention.label, onClick = { chooseRetention = true })
+            Seam()
+            LinkRow("Export my data", "JSON file with your visits and walked streets", enabled = !state.busy, onClick = actions.onExport)
+            Seam()
+            LinkRow(
+                "Import Google Timeline",
+                "Timeline.json exported from Android settings. Only walks are added",
+                enabled = !state.busy,
+                onClick = { timelineGuide = true },
+            )
+            Seam()
+            LinkRow(
+                "Delete all location history",
+                if (online) "Visits, walked streets and statistics" else "Needs an internet connection",
+                color = MaterialTheme.colorScheme.error,
+                enabled = online && !state.busy,
+                onClick = { confirmDelete = true },
+                tag = "deleteHistory",
+            )
+        }
+        Group("Study") {
+            SwitchRow(
+                "Help the study",
+                "Send anonymous reactions to recommendations: whether you opened a place, chose Not now or later went there, its category and how new it was for you as low, medium or high. Never your location.",
+                state.studyConsent,
+                actions.onStudyConsent,
+            )
+        }
+        Group("Appearance") {
+            LinkRow("Theme", actions.theme.label, onClick = { chooseTheme = true }, tag = "theme")
+        }
+        Group("Account") {
+            LinkRow("Your interests", actions.interests.ifEmpty { "Not chosen yet" }, onClick = actions.onInterests)
+            Seam()
+            LinkRow("Sign out", state.email ?: "", onClick = actions.onSignOut)
+        }
+        Group("Developer options") {
+            LinkRow("Generate sample walks", "Half a year of walks on real streets near your last recorded location. Needs internet", enabled = !state.busy, onClick = actions.onSample)
+        }
         Text(
             "Version ${BuildConfig.VERSION_NAME}",
             style = MaterialTheme.typography.bodySmall,
@@ -136,7 +147,7 @@ fun PrivacyScreen(state: PrivacyUiState, online: Boolean, actions: PrivacyAction
             title = { Text(task.title) },
             text = { Text(task.body) },
             confirmButton = {},
-            dismissButton = { OutlinedButton(onClick = actions.onCancelTask) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = actions.onCancelTask) { Text("Cancel") } },
         )
     }
     if (confirmDelete) {
@@ -154,41 +165,55 @@ fun PrivacyScreen(state: PrivacyUiState, online: Boolean, actions: PrivacyAction
                     modifier = Modifier.testTag("confirmDelete"),
                 ) { Text("Delete") }
             },
-            dismissButton = { OutlinedButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
         )
     }
     if (chooseRetention) {
-        AlertDialog(
-            onDismissRequest = { chooseRetention = false },
-            title = { Text("Keep history") },
-            text = {
-                Column {
-                    Retention.entries.forEach { option ->
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .selectable(selected = option == state.retention, role = Role.RadioButton) {
-                                    chooseRetention = false
-                                    actions.onRetention(option)
-                                }
-                                .padding(vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = option == state.retention, onClick = null)
-                            Text(option.label, modifier = Modifier.padding(start = 12.dp))
-                        }
-                    }
-                    Text("Older visits are removed automatically.", style = MaterialTheme.typography.bodySmall, color = Palette.Muted)
-                }
-            },
-            confirmButton = {},
-            dismissButton = { OutlinedButton(onClick = { chooseRetention = false }) { Text("Close") } },
-        )
+        ChoiceDialog("Keep history", Retention.entries, state.retention, { it.label }, "Older visits are removed automatically.", { chooseRetention = false }, actions.onRetention)
+    }
+    if (chooseTheme) {
+        ChoiceDialog("Theme", ThemeMode.entries, actions.theme, { it.label }, null, { chooseTheme = false }, actions.onTheme)
     }
 }
 
 @Composable
-private fun Divider() = HorizontalDivider(color = Palette.Line, modifier = Modifier.padding(horizontal = 16.dp))
+private fun <T> ChoiceDialog(title: String, options: List<T>, selected: T, label: (T) -> String, note: String?, onDismiss: () -> Unit, onChoose: (T) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column {
+                options.forEach { option ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .selectable(selected = option == selected, role = Role.RadioButton) {
+                                onDismiss()
+                                onChoose(option)
+                            }
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = option == selected, onClick = null)
+                        Text(label(option), modifier = Modifier.padding(start = 12.dp))
+                    }
+                }
+                note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Palette.Muted) }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
+
+@Composable
+private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
+    SectionTitle(title)
+    Column(Modifier.padding(horizontal = 16.dp).clip(MaterialTheme.shapes.large).background(Palette.Panel), content = content)
+}
+
+@Composable
+private fun Seam() = HorizontalDivider(color = Palette.PanelHigh, modifier = Modifier.padding(start = 16.dp))
 
 @Composable
 private fun SectionTitle(text: String) {
@@ -196,7 +221,7 @@ private fun SectionTitle(text: String) {
         text,
         style = MaterialTheme.typography.labelLarge,
         color = Palette.Accent,
-        modifier = Modifier.padding(start = 16.dp, top = 24.dp, bottom = 4.dp).semantics { heading() },
+        modifier = Modifier.padding(start = 28.dp, top = 24.dp, bottom = 8.dp).semantics { heading() },
     )
 }
 

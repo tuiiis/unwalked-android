@@ -69,6 +69,7 @@ import lt.ehu.unwalked.core.ui.components.ChipRow
 import lt.ehu.unwalked.core.ui.components.MessageState
 import lt.ehu.unwalked.core.ui.components.SkeletonBlock
 import lt.ehu.unwalked.core.ui.components.StatTile
+import lt.ehu.unwalked.core.ui.components.readableWidth
 import lt.ehu.unwalked.core.ui.theme.LocalPalette
 import lt.ehu.unwalked.core.ui.theme.Palette
 import lt.ehu.unwalked.core.ui.theme.PaletteColors
@@ -86,6 +87,7 @@ fun StatsScreen(state: StatsUiState, onPeriod: (Period) -> Unit, onOpenMap: () -
     Column(
         Modifier
             .fillMaxSize()
+            .readableWidth()
             .background(Palette.Background)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())

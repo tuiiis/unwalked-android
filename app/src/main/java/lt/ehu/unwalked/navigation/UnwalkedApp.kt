@@ -6,7 +6,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -17,6 +21,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -42,6 +49,7 @@ import androidx.navigation.toRoute
 import java.time.ZoneId
 import kotlin.reflect.KClass
 import lt.ehu.unwalked.AppContainer
+import lt.ehu.unwalked.core.ui.components.isLandscape
 import lt.ehu.unwalked.core.ui.map.HeatMap
 import lt.ehu.unwalked.core.ui.map.MapMarker
 import lt.ehu.unwalked.core.ui.map.MapPlace
@@ -50,6 +58,7 @@ import lt.ehu.unwalked.core.ui.theme.Palette
 import lt.ehu.unwalked.data.history.Cells
 import lt.ehu.unwalked.data.history.SampleWalks
 import lt.ehu.unwalked.domain.recommendation.CandidateCells
+import lt.ehu.unwalked.domain.recommendation.CategoryGroup
 import lt.ehu.unwalked.domain.recommendation.RecommendationEngine
 import lt.ehu.unwalked.domain.route.LatLon
 import lt.ehu.unwalked.domain.route.RoutePlanner
@@ -142,18 +151,22 @@ private fun MainFlow(container: AppContainer) {
     val calculator = remember { StatsCalculator(childrenPerArea = 343, gazetteer = { container.gazetteer }) }
     val start = remember { if (container.preferences.interestsAsked) MapHome else Interests }
 
+    val showTabs = destination?.hasRoute(Interests::class) != true
+    val landscape = isLandscape()
+    val isSelected = { tab: Tab ->
+        destination?.hasRoute(tab.type) == true ||
+            (tab.type == MapHome::class && (destination?.hasRoute(Discover::class) == true || destination?.hasRoute(Privacy::class) == true)) ||
+            (tab.type == Walk::class && destination?.hasRoute(RoutePreview::class) == true)
+    }
     Scaffold(
         containerColor = Palette.Background,
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
-            if (destination?.hasRoute(Interests::class) == true) return@Scaffold
+            if (!showTabs || landscape) return@Scaffold
             NavigationBar(containerColor = Palette.Panel) {
                 tabs.forEach { tab ->
-                    val selected = destination?.hasRoute(tab.type) == true ||
-                        (tab.type == MapHome::class && (destination?.hasRoute(Discover::class) == true || destination?.hasRoute(Privacy::class) == true)) ||
-                        (tab.type == Walk::class && destination?.hasRoute(RoutePreview::class) == true)
                     NavigationBarItem(
-                        selected = selected,
+                        selected = isSelected(tab),
                         onClick = { nav.switchTab(tab.route) },
                         icon = { Icon(tab.icon, contentDescription = null) },
                         label = { Text(tab.label) },
@@ -163,202 +176,226 @@ private fun MainFlow(container: AppContainer) {
             }
         },
     ) { padding ->
-        NavHost(
-            nav,
-            startDestination = start,
-            modifier = Modifier.padding(padding),
-            enterTransition = Motion.enter,
-            exitTransition = Motion.exit,
-            popEnterTransition = Motion.popEnter,
-            popExitTransition = Motion.popExit,
-        ) {
-            composable<MapHome> { MapRoute(container, nav, calculator) }
-            composable<Interests> {
-                val interests by container.preferences.interests.collectAsStateWithLifecycle()
-                val done = {
-                    if (nav.previousBackStackEntry == null) nav.navigate(MapHome) { popUpTo<Interests> { inclusive = true } } else nav.popBackStack()
-                }
-                InterestsScreen(
-                    interests,
-                    onSave = {
-                        container.preferences.setInterests(it)
-                        done()
-                    },
-                    onSkip = {
-                        container.preferences.skipInterests()
-                        done()
-                    },
-                )
-            }
-            composable<Stats> {
-                val vm = rememberViewModel { StatsViewModel(container.history, calculator, container.places, container.h3) }
-                val state by vm.state.collectAsStateWithLifecycle()
-                StatsScreen(state, vm::select, onOpenMap = { nav.switchTab(MapHome) })
-            }
-            composable<Walk> {
-                val vm = rememberViewModel { WalkViewModel() }
-                val state by vm.state.collectAsStateWithLifecycle()
-                WalkScreen(
-                    state,
-                    WalkActions(
-                        onLength = vm::onLength,
-                        onShape = vm::onShape,
-                        onPreference = vm::onPreference,
-                        onBuild = { vm.request().let { nav.navigate(RoutePreview(it.kilometres, it.shape.name, it.preference.name)) } },
-                    ),
-                )
-            }
-            composable<RoutePreview> { backStack ->
-                val args = backStack.toRoute<RoutePreview>()
-                val destination = if (args.toLat.isNaN()) null else LatLon(args.toLat, args.toLon)
-                val request = RouteRequest(args.kilometres, RouteShape.valueOf(args.shape), RoutePreference.valueOf(args.preference), destination)
-                val vm = rememberViewModel {
-                    RouteViewModel(request, container.history, container.history::lastKnownPosition, container.routes, container.places, RoutePlanner(), container.h3, container.errors)
-                }
-                val state by vm.state.collectAsStateWithLifecycle()
-                val cells by container.history.cells.collectAsStateWithLifecycle(emptyList())
-                val streaks by container.shownStreaks.collectAsStateWithLifecycle()
-                RoutePreviewScreen(
-                    state,
-                    onBack = { nav.popBackStack() },
-                    onChange = { nav.popBackStack() },
-                    onStart = { route ->
-                        container.activeWalk.value = route
-                        nav.switchTab(MapHome)
-                    },
-                    onRetry = vm::build,
-                    onAccept = vm::accept,
-                    map = { modifier, route, selected, onSelect ->
-                        HeatMap(
-                            container.h3,
-                            cells.map { lt.ehu.unwalked.core.ui.map.HeatCell(it.h3, it.passes) },
-                            modifier,
-                            streaks = streaks,
-                            route = route?.path.orEmpty(),
-                            position = route?.path?.firstOrNull()?.let { MapMarker(it.lat, it.lon) },
-                            fitToRoute = true,
-                            coveredBottom = ROUTE_SHEET_SHARE,
-                            walkedStreets = container.walkedStreets::lines,
-                            showLoading = false,
-                            places = route?.places?.map { MapPlace(it.id, it.lat, it.lon) }.orEmpty(),
-                            selectedPlace = selected,
-                            onPlaceClick = onSelect,
+        Row(Modifier.padding(padding)) {
+            if (showTabs && landscape) {
+                NavigationRail(containerColor = Palette.Panel, modifier = Modifier.fillMaxHeight().displayCutoutPadding()) {
+                    Spacer(Modifier.weight(1f))
+                    tabs.forEach { tab ->
+                        NavigationRailItem(
+                            selected = isSelected(tab),
+                            onClick = { nav.switchTab(tab.route) },
+                            icon = { Icon(tab.icon, contentDescription = null) },
+                            label = { Text(tab.label) },
+                            colors = NavigationRailItemDefaults.colors(indicatorColor = Palette.AccentDeep),
                         )
-                    },
-                )
+                    }
+                    Spacer(Modifier.weight(1f))
+                }
             }
-            composable<Discover> { backStack ->
-                val args = backStack.toRoute<Discover>()
-                val appContext = LocalContext.current.applicationContext
-                val cells by container.history.cells.collectAsStateWithLifecycle(emptyList())
-                val streaks by container.shownStreaks.collectAsStateWithLifecycle()
-                val vm = rememberViewModel {
-                    DiscoverViewModel(
-                        container.history,
-                        container.places,
-                        container.database.hiddenPlaces(),
-                        container.feedback,
-                        CandidateCells(container.h3, Cells.NEAR_QUERY_RESOLUTION),
-                        RecommendationEngine(),
-                        container.errors,
-                        since = { container.shownSince.value },
-                        novelty = container.history,
-                        checkVisits = { container.feedback.checkVisits(container.history.stays()) },
-                        position = CurrentPosition(appContext, container.history::lastKnownPosition)::get,
-                        interests = container.preferences.interests,
+            NavHost(
+                nav,
+                startDestination = start,
+                modifier = Modifier.weight(1f),
+                enterTransition = Motion.enter,
+                exitTransition = Motion.exit,
+                popEnterTransition = Motion.popEnter,
+                popExitTransition = Motion.popExit,
+            ) {
+                composable<MapHome> { MapRoute(container, nav, calculator) }
+                composable<Interests> {
+                    val interests by container.preferences.interests.collectAsStateWithLifecycle()
+                    val done = {
+                        if (nav.previousBackStackEntry == null) nav.navigate(MapHome) { popUpTo<Interests> { inclusive = true } } else nav.popBackStack()
+                    }
+                    InterestsScreen(
+                        interests,
+                        onSave = {
+                            container.preferences.setInterests(it)
+                            done()
+                        },
+                        onSkip = {
+                            container.preferences.skipInterests()
+                            done()
+                        },
                     )
                 }
-                val state by vm.state.collectAsStateWithLifecycle()
-                DiscoverScreen(
-                    state,
-                    DiscoverActions(
+                composable<Stats> {
+                    val vm = rememberViewModel { StatsViewModel(container.history, calculator, container.places, container.h3) }
+                    val state by vm.state.collectAsStateWithLifecycle()
+                    StatsScreen(state, vm::select, onOpenMap = { nav.switchTab(MapHome) })
+                }
+                composable<Walk> {
+                    val vm = rememberViewModel { WalkViewModel() }
+                    val state by vm.state.collectAsStateWithLifecycle()
+                    WalkScreen(
+                        state,
+                        WalkActions(
+                            onLength = vm::onLength,
+                            onShape = vm::onShape,
+                            onPreference = vm::onPreference,
+                            onBuild = { vm.request().let { nav.navigate(RoutePreview(it.kilometres, it.shape.name, it.preference.name)) } },
+                        ),
+                    )
+                }
+                composable<RoutePreview> { backStack ->
+                    val args = backStack.toRoute<RoutePreview>()
+                    val destination = if (args.toLat.isNaN()) null else LatLon(args.toLat, args.toLon)
+                    val request = RouteRequest(args.kilometres, RouteShape.valueOf(args.shape), RoutePreference.valueOf(args.preference), destination)
+                    val vm = rememberViewModel {
+                        RouteViewModel(request, container.history, container.history::lastKnownPosition, container.routes, container.places, RoutePlanner(), container.h3, container.errors)
+                    }
+                    val state by vm.state.collectAsStateWithLifecycle()
+                    val cells by container.history.cells.collectAsStateWithLifecycle(emptyList())
+                    val streaks by container.shownStreaks.collectAsStateWithLifecycle()
+                    RoutePreviewScreen(
+                        state,
                         onBack = { nav.popBackStack() },
-                        onQuery = vm::onQuery,
-                        onGroup = vm::onGroup,
-                        onOrder = vm::onOrder,
-                        onNotNow = vm::notNow,
-                        onOpen = { item ->
-                            vm.go(item)
-                            nav.navigate(PlacePreview(item.place.id, item.place.name, item.place.category, item.reason, item.place.lat, item.place.lon))
+                        onChange = { nav.popBackStack() },
+                        onStart = { route ->
+                            container.activeWalk.value = route
+                            nav.switchTab(MapHome)
                         },
-                        photo = { item -> container.photos.thumbnail(item.place.id, item.place.lat, item.place.lon, item.place.name) },
-                        photoCredit = true,
-                        onUndo = vm::undoHide,
-                        onUndoTimeout = vm::dismissUndo,
-                        onRetry = vm::load,
-                        onWiden = vm::widen,
-                        onOpenMap = { nav.popBackStack() },
-                        map = { modifier, items, onSelect ->
+                        onRetry = vm::build,
+                        onAccept = vm::accept,
+                        map = { modifier, route, selected, onSelect ->
                             HeatMap(
                                 container.h3,
                                 cells.map { lt.ehu.unwalked.core.ui.map.HeatCell(it.h3, it.passes) },
                                 modifier,
                                 streaks = streaks,
+                                route = route?.path.orEmpty(),
+                                position = route?.path?.firstOrNull()?.let { MapMarker(it.lat, it.lon) },
+                                fitToRoute = true,
+                                coveredBottom = if (landscape) 0f else ROUTE_SHEET_SHARE,
                                 walkedStreets = container.walkedStreets::lines,
                                 showLoading = false,
-                                places = items.map { MapPlace(it.place.id, it.place.lat, it.place.lon) },
-                                fitToPlaces = true,
+                                places = route?.places?.map { MapPlace(it.id, it.lat, it.lon, CategoryGroup.of(it.category)) }.orEmpty(),
+                                selectedPlace = selected,
+                                focusSelected = true,
                                 onPlaceClick = onSelect,
                             )
                         },
-                    ),
-                    focusSearch = args.focusSearch,
-                )
-            }
-            composable<PlacePreview> { backStack ->
-                val args = backStack.toRoute<PlacePreview>()
-                val cells by container.history.cells.collectAsStateWithLifecycle(emptyList())
-                val streaks by container.shownStreaks.collectAsStateWithLifecycle()
-                PlacePreviewScreen(
-                    name = args.name,
-                    category = args.category,
-                    reason = args.reason,
-                    photo = { container.photos.thumbnail(args.id, args.lat, args.lon, args.name) },
-                    onBack = { nav.popBackStack() },
-                    onRoute = { nav.navigate(RoutePreview(0.0, RouteShape.OneWay.name, RoutePreference.Places.name, args.lat, args.lon)) },
-                ) { modifier ->
-                    HeatMap(
-                        container.h3,
-                        cells.map { lt.ehu.unwalked.core.ui.map.HeatCell(it.h3, it.passes) },
-                        modifier,
-                        streaks = streaks,
-                        marker = MapMarker(args.lat, args.lon, args.name),
-                        walkedStreets = container.walkedStreets::lines,
-                        showLoading = false,
+                        photo = { place -> container.photos.thumbnail(place.id, place.lat, place.lon, place.name) },
                     )
                 }
-            }
-            composable<Privacy> {
-                val context = LocalContext.current
-                val interests by container.preferences.interests.collectAsStateWithLifecycle()
-                val vm = rememberViewModel {
-                    PrivacyViewModel(container.preferences, container.history, container.auth, container.database.feedbackOutbox(), container.errors, { LocationService.stop(context) }, SampleWalks(container.routes))
+                composable<Discover> { backStack ->
+                    val args = backStack.toRoute<Discover>()
+                    val appContext = LocalContext.current.applicationContext
+                    val cells by container.history.cells.collectAsStateWithLifecycle(emptyList())
+                    val streaks by container.shownStreaks.collectAsStateWithLifecycle()
+                    val vm = rememberViewModel {
+                        DiscoverViewModel(
+                            container.history,
+                            container.places,
+                            container.database.hiddenPlaces(),
+                            container.feedback,
+                            CandidateCells(container.h3, Cells.NEAR_QUERY_RESOLUTION),
+                            RecommendationEngine(),
+                            container.errors,
+                            since = { container.shownSince.value },
+                            novelty = container.history,
+                            checkVisits = { container.feedback.checkVisits(container.history.stays()) },
+                            position = CurrentPosition(appContext, container.history::lastKnownPosition)::get,
+                            interests = container.preferences.interests,
+                        )
+                    }
+                    val state by vm.state.collectAsStateWithLifecycle()
+                    DiscoverScreen(
+                        state,
+                        DiscoverActions(
+                            onBack = { nav.popBackStack() },
+                            onQuery = vm::onQuery,
+                            onGroup = vm::onGroup,
+                            onOrder = vm::onOrder,
+                            onNotNow = vm::notNow,
+                            onOpen = { item ->
+                                vm.go(item)
+                                nav.navigate(PlacePreview(item.place.id, item.place.name, item.place.category, item.reason, item.place.lat, item.place.lon))
+                            },
+                            photo = { item -> container.photos.thumbnail(item.place.id, item.place.lat, item.place.lon, item.place.name) },
+                            photoCredit = true,
+                            onUndo = vm::undoHide,
+                            onUndoTimeout = vm::dismissUndo,
+                            onRetry = vm::load,
+                            onWiden = vm::widen,
+                            onOpenMap = { nav.popBackStack() },
+                            map = { modifier, items, onSelect ->
+                                HeatMap(
+                                    container.h3,
+                                    cells.map { lt.ehu.unwalked.core.ui.map.HeatCell(it.h3, it.passes) },
+                                    modifier,
+                                    streaks = streaks,
+                                    walkedStreets = container.walkedStreets::lines,
+                                    showLoading = false,
+                                    places = items.map { MapPlace(it.place.id, it.place.lat, it.place.lon, it.categoryGroup) },
+                                    fitToPlaces = true,
+                                    revealPlaces = true,
+                                    clusterPlaces = true,
+                                    onPlaceClick = onSelect,
+                                )
+                            },
+                        ),
+                        focusSearch = args.focusSearch,
+                    )
                 }
-                val state by vm.state.collectAsStateWithLifecycle()
-                val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-                    uri?.let { target -> context.contentResolver.openOutputStream(target)?.let(vm::export) }
-                }
-                val timeline = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                    uri?.let { source -> context.contentResolver.openInputStream(source)?.let(vm::importGoogleTimeline) }
-                }
-                PrivacyScreen(
-                    state,
-                    online = SystemState.online(context),
-                    actions = PrivacyActions(
+                composable<PlacePreview> { backStack ->
+                    val args = backStack.toRoute<PlacePreview>()
+                    val cells by container.history.cells.collectAsStateWithLifecycle(emptyList())
+                    val streaks by container.shownStreaks.collectAsStateWithLifecycle()
+                    PlacePreviewScreen(
+                        name = args.name,
+                        category = args.category,
+                        reason = args.reason,
+                        photo = { container.photos.thumbnail(args.id, args.lat, args.lon, args.name) },
                         onBack = { nav.popBackStack() },
-                        onStudyConsent = vm::setStudyConsent,
-                        onRetention = vm::setRetention,
-                        onExport = { exporter.launch("unwalked-export.json") },
-                        onImportTimeline = { timeline.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) },
-                        onOpenLocationSettings = { runCatching { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) } },
-                        onDelete = vm::deleteAll,
-                        onCancelTask = vm::cancelTask,
-                        onSample = vm::loadSample,
-                        onSignOut = vm::signOut,
-                        onInterests = { nav.navigate(Interests) },
-                        interests = interests.joinToString { it.label },
-                    ),
-                )
+                        onRoute = { nav.navigate(RoutePreview(0.0, RouteShape.OneWay.name, RoutePreference.Places.name, args.lat, args.lon)) },
+                    ) { modifier ->
+                        HeatMap(
+                            container.h3,
+                            cells.map { lt.ehu.unwalked.core.ui.map.HeatCell(it.h3, it.passes) },
+                            modifier,
+                            streaks = streaks,
+                            marker = MapMarker(args.lat, args.lon, args.name),
+                            walkedStreets = container.walkedStreets::lines,
+                            showLoading = false,
+                        )
+                    }
+                }
+                composable<Privacy> {
+                    val context = LocalContext.current
+                    val interests by container.preferences.interests.collectAsStateWithLifecycle()
+                    val theme by container.preferences.theme.collectAsStateWithLifecycle()
+                    val vm = rememberViewModel {
+                        PrivacyViewModel(container.preferences, container.history, container.auth, container.database.feedbackOutbox(), container.errors, { LocationService.stop(context) }, SampleWalks(container.routes))
+                    }
+                    val state by vm.state.collectAsStateWithLifecycle()
+                    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+                        uri?.let { target -> context.contentResolver.openOutputStream(target)?.let(vm::export) }
+                    }
+                    val timeline = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                        uri?.let { source -> context.contentResolver.openInputStream(source)?.let(vm::importGoogleTimeline) }
+                    }
+                    PrivacyScreen(
+                        state,
+                        online = SystemState.online(context),
+                        actions = PrivacyActions(
+                            onBack = { nav.popBackStack() },
+                            onStudyConsent = vm::setStudyConsent,
+                            onRetention = vm::setRetention,
+                            onExport = { exporter.launch("unwalked-export.json") },
+                            onImportTimeline = { timeline.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) },
+                            onOpenLocationSettings = { runCatching { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) } },
+                            onDelete = vm::deleteAll,
+                            onCancelTask = vm::cancelTask,
+                            onSample = vm::loadSample,
+                            onSignOut = vm::signOut,
+                            onInterests = { nav.navigate(Interests) },
+                            theme = theme,
+                            onTheme = container.preferences::setTheme,
+                            interests = interests.joinToString { it.label },
+                        ),
+                    )
+                }
             }
         }
     }
@@ -413,7 +450,7 @@ private fun MapRoute(container: AppContainer, nav: NavHostController, calculator
             route = state.walk?.path.orEmpty(),
             position = state.walk?.path?.firstOrNull()?.let { MapMarker(it.lat, it.lon) },
             fitToRoute = state.walk != null,
-            coveredBottom = 0.3f,
+            coveredBottom = if (isLandscape()) 0f else 0.3f,
             walkedStreets = container.walkedStreets::lines,
         )
     }

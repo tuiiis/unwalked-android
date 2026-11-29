@@ -2,7 +2,6 @@ package lt.ehu.unwalked.core.ui.components
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -31,8 +30,7 @@ import lt.ehu.unwalked.core.ui.theme.Palette
 fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier
-            .background(Palette.Panel, MaterialTheme.shapes.medium)
-            .border(1.dp, Palette.Line, MaterialTheme.shapes.medium)
+            .background(Palette.Panel, MaterialTheme.shapes.large)
             .padding(16.dp),
         content = content,
     )
@@ -42,8 +40,7 @@ fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> 
 fun StatTile(value: String, label: String, modifier: Modifier = Modifier) {
     Column(
         modifier
-            .background(Palette.Panel, MaterialTheme.shapes.small)
-            .border(1.dp, Palette.Line, MaterialTheme.shapes.small)
+            .background(Palette.PanelHigh, MaterialTheme.shapes.medium)
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         AnimatedContent(value, transitionSpec = { Motion.counter(initialState.leadingNumber(), targetState.leadingNumber()) }, label = "stat") { shown ->
@@ -64,8 +61,7 @@ fun WarningBanner(
     Column(
         modifier
             .fillMaxWidth()
-            .background(Palette.WarningBackground, MaterialTheme.shapes.small)
-            .border(1.dp, Palette.Warning.copy(alpha = 0.5f), MaterialTheme.shapes.small)
+            .background(Palette.WarningBackground, MaterialTheme.shapes.large)
             .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 4.dp)
             .semantics { liveRegion = LiveRegionMode.Polite },
     ) {

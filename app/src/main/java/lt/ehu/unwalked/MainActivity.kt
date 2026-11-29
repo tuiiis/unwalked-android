@@ -7,13 +7,18 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.toArgb
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import java.io.File
 import kotlinx.coroutines.launch
 import lt.ehu.unwalked.core.ui.theme.DarkColors
 import lt.ehu.unwalked.core.ui.theme.LightColors
 import lt.ehu.unwalked.core.ui.theme.UnwalkedTheme
+import lt.ehu.unwalked.data.settings.ThemeMode
 import lt.ehu.unwalked.navigation.UnwalkedApp
 import timber.log.Timber
 
@@ -27,7 +32,19 @@ class MainActivity : ComponentActivity() {
         val container = (application as UnwalkedApplication).container
         if (BuildConfig.DEBUG) importTrack(container, intent)
         setContent {
-            UnwalkedTheme {
+            val mode by container.preferences.theme.collectAsStateWithLifecycle()
+            val dark = when (mode) {
+                ThemeMode.System -> isSystemInDarkTheme()
+                ThemeMode.Light -> false
+                ThemeMode.Dark -> true
+            }
+            LaunchedEffect(dark) {
+                enableEdgeToEdge(
+                    statusBarStyle = if (dark) SystemBarStyle.dark(DarkColors.background.toArgb()) else SystemBarStyle.light(LightColors.background.toArgb(), DarkColors.background.toArgb()),
+                    navigationBarStyle = if (dark) SystemBarStyle.dark(DarkColors.panel.toArgb()) else SystemBarStyle.light(LightColors.panel.toArgb(), DarkColors.panel.toArgb()),
+                )
+            }
+            UnwalkedTheme(dark) {
                 UnwalkedApp(container)
             }
         }

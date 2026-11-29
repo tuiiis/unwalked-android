@@ -5,19 +5,22 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.Search
@@ -32,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -40,8 +44,10 @@ import androidx.compose.ui.unit.dp
 import lt.ehu.unwalked.core.ui.components.ChipRow
 import lt.ehu.unwalked.core.ui.components.PrimaryButton
 import lt.ehu.unwalked.core.ui.components.SecondaryButton
+import lt.ehu.unwalked.core.ui.components.SidePanelWidth
 import lt.ehu.unwalked.core.ui.components.SkeletonBlock
 import lt.ehu.unwalked.core.ui.components.WarningBanner
+import lt.ehu.unwalked.core.ui.components.isLandscape
 import lt.ehu.unwalked.core.ui.motion.Motion
 import lt.ehu.unwalked.core.ui.theme.Palette
 import lt.ehu.unwalked.domain.stats.Period
@@ -67,31 +73,48 @@ fun Period.label(): String = when (this) {
 
 @Composable
 fun MapScreen(state: MapUiState, actions: MapActions, map: @Composable (Modifier) -> Unit) {
-    Column(Modifier.fillMaxSize().background(Palette.Background)) {
-        Column(Modifier.statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SearchBar(onSearch = actions.onSearch, onProfile = actions.onProfile)
-            ChipRow(Period.entries, state.period, { it.label() }, actions.onPeriod)
-            val stopped = state.recording as? RecordingStatus.Stopped
-            var lastStopped by remember { mutableStateOf<RecordingStatus.Stopped?>(null) }
-            stopped?.let { lastStopped = it }
-            AnimatedVisibility(stopped != null, enter = Motion.appear, exit = Motion.disappear) {
-                val stopped = lastStopped ?: return@AnimatedVisibility
-                WarningBanner(
-                    title = "Recording stopped ${ago(stopped.minutesWithoutFix)}",
-                    body = if (stopped.batterySaver) {
-                        "Battery saver is on, so the phone paused location. Your map has a gap for this time."
-                    } else {
-                        "The phone has not sent a location for a while. Your map has a gap for this time."
-                    },
-                    primaryAction = (if (stopped.batterySaver) "Turn off battery saver" else "Check location settings") to { actions.onFixRecording(stopped.batterySaver) },
-                    secondaryAction = "Later" to actions.onLater,
-                )
+    val mapModifier = Modifier.fillMaxSize().semantics { contentDescription = state.summary?.let { "Map of your walks. ${it.headline}. ${it.detail}" } ?: "Map of your walks, empty" }
+    if (isLandscape()) {
+        Row(Modifier.fillMaxSize().background(Palette.Background)) {
+            Column(
+                Modifier.width(SidePanelWidth).fillMaxHeight().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Controls(state, actions)
+                BottomCard(state, actions, Modifier)
+            }
+            Box(Modifier.weight(1f).fillMaxHeight()) { map(mapModifier) }
+        }
+    } else {
+        Column(Modifier.fillMaxSize().background(Palette.Background)) {
+            Column(Modifier.statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { Controls(state, actions) }
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                map(mapModifier)
+                BottomCard(state, actions, Modifier.align(Alignment.BottomCenter).padding(12.dp))
             }
         }
-        Box(Modifier.fillMaxWidth().weight(1f)) {
-            map(Modifier.fillMaxSize().semantics { contentDescription = state.summary?.let { "Map of your walks. ${it.headline}. ${it.detail}" } ?: "Map of your walks, empty" })
-            BottomCard(state, actions, Modifier.align(Alignment.BottomCenter).padding(12.dp))
-        }
+    }
+}
+
+@Composable
+private fun Controls(state: MapUiState, actions: MapActions) {
+    SearchBar(onSearch = actions.onSearch, onProfile = actions.onProfile)
+    ChipRow(Period.entries, state.period, { it.label() }, actions.onPeriod, overMap = true)
+    val stopped = state.recording as? RecordingStatus.Stopped
+    var lastStopped by remember { mutableStateOf<RecordingStatus.Stopped?>(null) }
+    stopped?.let { lastStopped = it }
+    AnimatedVisibility(stopped != null, enter = Motion.appear, exit = Motion.disappear) {
+        val shown = lastStopped ?: return@AnimatedVisibility
+        WarningBanner(
+            title = "Recording stopped ${ago(shown.minutesWithoutFix)}",
+            body = if (shown.batterySaver) {
+                "Battery saver is on, so the phone paused location. Your map has a gap for this time."
+            } else {
+                "The phone has not sent a location for a while. Your map has a gap for this time."
+            },
+            primaryAction = (if (shown.batterySaver) "Turn off battery saver" else "Check location settings") to { actions.onFixRecording(shown.batterySaver) },
+            secondaryAction = "Later" to actions.onLater,
+        )
     }
 }
 
@@ -101,8 +124,8 @@ private fun SearchBar(onSearch: () -> Unit, onProfile: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .height(52.dp)
-            .background(Palette.Panel, MaterialTheme.shapes.extraLarge)
-            .border(1.dp, Palette.Outline, MaterialTheme.shapes.extraLarge),
+            .shadow(6.dp, MaterialTheme.shapes.extraLarge)
+            .background(Palette.Panel, MaterialTheme.shapes.extraLarge),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
@@ -129,8 +152,8 @@ private fun BottomCard(state: MapUiState, actions: MapActions, modifier: Modifie
     Column(
         modifier
             .fillMaxWidth()
+            .shadow(8.dp, MaterialTheme.shapes.large)
             .background(Palette.Panel.copy(alpha = 0.96f), MaterialTheme.shapes.large)
-            .border(1.dp, Palette.Line, MaterialTheme.shapes.large)
             .animateContentSize(tween(Motion.MEDIUM))
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),

@@ -40,6 +40,7 @@ data class DiscoverUiState(
     val order: SortOrder = SortOrder.BestMatch,
     val content: DiscoverContent = DiscoverContent.Loading,
     val justHidden: Recommendation? = null,
+    val loadingMore: Boolean = false,
 )
 
 class DiscoverViewModel(
@@ -61,6 +62,7 @@ class DiscoverViewModel(
     private val group = MutableStateFlow(CategoryGroup.All)
     private val order = MutableStateFlow(SortOrder.BestMatch)
     private val loaded = MutableStateFlow<DiscoverContent>(DiscoverContent.Loading)
+    private val loadingMore = MutableStateFlow(false)
     private val justHidden = MutableStateFlow<Recommendation?>(null)
     private val all = MutableStateFlow<List<Recommendation>>(emptyList())
     private var loading: Job? = null
@@ -68,11 +70,11 @@ class DiscoverViewModel(
 
     val state: StateFlow<DiscoverUiState> = combine(
         combine(query, group, order, here, interests) { q, g, o, h, i -> Filters(q, g, o, h, i) },
-        loaded,
+        combine(loaded, loadingMore, ::Pair),
         all,
         hidden.hiddenIds(now()),
         justHidden,
-    ) { (q, g, o, h, i), content, items, hiddenIds, lastHidden ->
+    ) { (q, g, o, h, i), (content, more), items, hiddenIds, lastHidden ->
         val visible = items.filter { it.place.id !in hiddenIds }
         DiscoverUiState(
             query = q,
@@ -80,6 +82,7 @@ class DiscoverViewModel(
             order = o,
             content = if (content is DiscoverContent.Ready) DiscoverContent.Ready(engine.filter(visible, q, g, o, h, i), visible.size, content.radiusMetres) else content,
             justHidden = lastHidden,
+            loadingMore = more,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DiscoverUiState())
 
@@ -92,6 +95,7 @@ class DiscoverViewModel(
     fun load(radiusMetres: Double = RecommendationEngine.MAX_METRES_FROM_USUAL) {
         loaded.value = DiscoverContent.Loading
         loading?.cancel()
+        loadingMore.value = false
         loading = viewModelScope.launch {
             checkVisits()
             val habits = habitual.habitual(since())
@@ -114,8 +118,16 @@ class DiscoverViewModel(
                     }
                 }
             }
-            places.prepareAreas(cells, onLoading = { loaded.value = DiscoverContent.LoadingArea }, onAreaReady = show)
+            places.prepareAreas(
+                cells,
+                onLoading = {
+                    loaded.value = DiscoverContent.LoadingArea
+                    loadingMore.value = true
+                },
+                onAreaReady = show,
+            )
             show()
+            loadingMore.value = false
         }
     }
 

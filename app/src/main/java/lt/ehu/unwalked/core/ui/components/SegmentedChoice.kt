@@ -8,6 +8,8 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import lt.ehu.unwalked.core.ui.theme.Palette
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -24,6 +26,14 @@ fun <T> SegmentedChoice(
                 selected = option == selected,
                 onClick = { onSelect(option) },
                 shape = SegmentedButtonDefaults.itemShape(index, options.size),
+                colors = SegmentedButtonDefaults.colors(
+                    activeContainerColor = Palette.Accent,
+                    activeContentColor = Palette.OnAccent,
+                    activeBorderColor = Color.Transparent,
+                    inactiveContainerColor = Palette.PanelHigh,
+                    inactiveContentColor = Palette.Foreground,
+                    inactiveBorderColor = Color.Transparent,
+                ),
                 icon = {},
                 label = { Text(label(option)) },
             )

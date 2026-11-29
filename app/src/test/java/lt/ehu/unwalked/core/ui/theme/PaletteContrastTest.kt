@@ -39,16 +39,18 @@ class PaletteContrastTest {
         listOf("background" to p.background, "panel" to p.panel).flatMap { (surface, back) ->
             listOf(
                 Triple("outline on $surface", p.outline, back),
-                Triple("place on $surface", p.place, back),
                 Triple("route on $surface", p.route, back),
                 Triple("nature on $surface", p.nature, back),
                 Triple("culture on $surface", p.culture, back),
             )
+        } + listOf(
+            Triple("selected chip against unselected", p.accent, p.panelHigh),
+            Triple("selected chip on background", p.accent, p.background),
+        ) + p.pins.flatMapIndexed { index, pin ->
+            listOf(
+                Triple("pin $index on background", pin, p.background),
+                Triple("icon on pin $index", p.onPin, pin),
+            )
         }
-    }
-
-    @Test
-    fun placeDotsAreDarkerThanTheRoute() {
-        themes.forEach { (theme, p) -> assertTrue("$theme place dot is not darker than the route", p.place.luminance() < p.route.luminance()) }
     }
 }

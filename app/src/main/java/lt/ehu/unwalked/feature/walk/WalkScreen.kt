@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import lt.ehu.unwalked.core.ui.components.PrimaryButton
 import lt.ehu.unwalked.core.ui.components.SegmentedChoice
+import lt.ehu.unwalked.core.ui.components.readableWidth
 import lt.ehu.unwalked.core.ui.theme.Palette
 import lt.ehu.unwalked.domain.route.RoutePreference
 import lt.ehu.unwalked.domain.route.RouteShape
@@ -44,6 +45,7 @@ fun WalkScreen(state: WalkFormState, actions: WalkActions) {
     Column(
         Modifier
             .fillMaxSize()
+            .readableWidth()
             .background(Palette.Background)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())

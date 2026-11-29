@@ -1,7 +1,6 @@
 package lt.ehu.unwalked.feature.privacy
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,8 +14,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,7 +37,7 @@ fun TimelineGuide(onOpenSettings: () -> Unit, onChooseFile: () -> Unit, onDismis
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .border(1.dp, Palette.Line, MaterialTheme.shapes.medium)
+                        .background(Palette.PanelHigh, MaterialTheme.shapes.medium)
                         .testTag("timelineSteps"),
                 ) {
                     TimelineExportSteps.forEachIndexed { index, step ->
@@ -50,7 +49,7 @@ fun TimelineGuide(onOpenSettings: () -> Unit, onChooseFile: () -> Unit, onDismis
             }
         },
         confirmButton = { Button(onClick = onChooseFile) { Text("Choose file") } },
-        dismissButton = { OutlinedButton(onClick = onOpenSettings) { Text("Open settings") } },
+        dismissButton = { TextButton(onClick = onOpenSettings) { Text("Open settings") } },
     )
 }
 

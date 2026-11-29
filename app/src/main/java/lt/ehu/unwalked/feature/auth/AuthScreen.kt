@@ -48,6 +48,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import lt.ehu.unwalked.core.ui.components.PrimaryButton
+import lt.ehu.unwalked.core.ui.components.readableWidth
 import lt.ehu.unwalked.core.ui.motion.Motion
 import lt.ehu.unwalked.core.ui.theme.Palette
 
@@ -65,6 +66,7 @@ fun AuthScreen(
     Column(
         Modifier
             .fillMaxSize()
+            .readableWidth()
             .systemBarsPadding()
             .imePadding()
             .verticalScroll(rememberScrollState())

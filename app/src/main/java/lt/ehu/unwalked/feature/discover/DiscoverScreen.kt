@@ -1,8 +1,8 @@
 package lt.ehu.unwalked.feature.discover
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,11 +12,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -37,13 +40,15 @@ import androidx.compose.material.icons.outlined.TravelExplore
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.Text
@@ -59,16 +64,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -76,7 +87,9 @@ import coil3.request.ImageRequest
 import coil3.request.crossfade
 import kotlinx.coroutines.delay
 import lt.ehu.unwalked.core.ui.components.MessageState
+import lt.ehu.unwalked.core.ui.components.PlaceThumbnail
 import lt.ehu.unwalked.core.ui.components.SkeletonBlock
+import lt.ehu.unwalked.core.ui.components.readableWidth
 import lt.ehu.unwalked.core.ui.theme.Palette
 import lt.ehu.unwalked.domain.recommendation.CategoryGroup
 import lt.ehu.unwalked.domain.recommendation.CategoryNames
@@ -108,25 +121,10 @@ fun DiscoverScreen(state: DiscoverUiState, actions: DiscoverActions, focusSearch
     var filtersOpen by remember { mutableStateOf(false) }
     LaunchedEffect(focusSearch) { if (focusSearch) runCatching { focus.requestFocus() } }
     Box(Modifier.fillMaxSize().background(Palette.Background)) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Column(Modifier.fillMaxSize().then(if (showMap) Modifier else Modifier.readableWidth()).statusBarsPadding()) {
             Row(Modifier.padding(start = 4.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = actions.onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
-                OutlinedTextField(
-                    value = state.query,
-                    onValueChange = actions.onQuery,
-                    placeholder = { Text("Search", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (state.query.isNotEmpty()) {
-                            IconButton(onClick = { actions.onQuery("") }) { Icon(Icons.Outlined.Close, contentDescription = "Clear search") }
-                        }
-                    },
-                    singleLine = true,
-                    shape = MaterialTheme.shapes.extraLarge,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    colors = OutlinedTextFieldDefaults.colors(unfocusedContainerColor = Palette.Panel, focusedContainerColor = Palette.Panel),
-                    modifier = Modifier.weight(1f).focusRequester(focus).testTag("query"),
-                )
+                SearchField(state.query, actions.onQuery, Modifier.weight(1f).focusRequester(focus).testTag("query"))
                 Box {
                     val filtered = state.group != CategoryGroup.All || state.order != SortOrder.BestMatch
                     IconButton(onClick = { filtersOpen = true }, modifier = Modifier.testTag("filters")) {
@@ -145,9 +143,14 @@ fun DiscoverScreen(state: DiscoverUiState, actions: DiscoverActions, focusSearch
                 }
             }
             val ready = state.content as? DiscoverContent.Ready
-            if (showMap && ready != null) {
-                actions.map(Modifier.weight(1f).padding(top = 8.dp), ready.items) { id ->
-                    ready.items.firstOrNull { it.place.id == id }?.let(actions.onOpen)
+            val waiting = state.content == DiscoverContent.Loading || state.content == DiscoverContent.LoadingArea
+            if (showMap && (ready != null || waiting)) {
+                val items = ready?.items.orEmpty()
+                Box(Modifier.weight(1f).padding(top = 8.dp)) {
+                    actions.map(Modifier.fillMaxSize(), items) { id ->
+                        items.firstOrNull { it.place.id == id }?.let(actions.onOpen)
+                    }
+                    loadingText(state)?.let { text -> LoadingPill(text, Modifier.align(Alignment.TopCenter).padding(12.dp)) }
                 }
             } else {
                 Content(state, actions, Modifier.weight(1f).padding(top = 8.dp))
@@ -195,6 +198,7 @@ private fun Content(state: DiscoverUiState, actions: DiscoverActions, modifier: 
         ) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (state.loadingMore) LinearProgressIndicator(Modifier.fillMaxWidth().testTag("loadingMore"), color = Palette.Accent, trackColor = Palette.PanelHigh)
                     Text(
                         when (content.items.size) {
                             0 -> "No matches"
@@ -241,31 +245,14 @@ private fun PlaceCard(item: Recommendation, actions: DiscoverActions, modifier: 
     Row(
         modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
+            .clip(MaterialTheme.shapes.large)
             .background(Palette.Panel)
-            .border(1.dp, Palette.Line, MaterialTheme.shapes.medium)
             .clickable(onClickLabel = "Show on map") { actions.onOpen(item) }
-            .padding(12.dp)
+            .padding(14.dp)
             .testTag("place-${item.place.id}"),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Box(
-            Modifier
-                .size(64.dp)
-                .background(Brush.linearGradient(listOf(Palette.AccentDeep, Palette.PanelHigh)), MaterialTheme.shapes.small),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icon(item.categoryGroup), contentDescription = null, tint = Palette.Accent, modifier = Modifier.size(28.dp))
-            val photo by produceState<String?>(null, item.place.id) { value = actions.photo(item) }
-            photo?.let { url ->
-                AsyncImage(
-                    model = ImageRequest.Builder(LocalContext.current).data(url).crossfade(true).build(),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.matchParentSize().clip(MaterialTheme.shapes.small),
-                )
-            }
-        }
+        PlaceThumbnail(item.place.id, item.categoryGroup, { actions.photo(item) })
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(item.place.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(
@@ -276,8 +263,15 @@ private fun PlaceCard(item: Recommendation, actions: DiscoverActions, modifier: 
                 overflow = TextOverflow.Ellipsis,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(item.badge, style = MaterialTheme.typography.labelLarge, color = Palette.Warning, modifier = Modifier.weight(1f))
-                TextButton(onClick = { actions.onNotNow(item) }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Not now") }
+                Box(Modifier.weight(1f)) {
+                    Text(
+                        item.badge,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Palette.Warning,
+                        modifier = Modifier.background(Palette.WarningBackground, CircleShape).padding(horizontal = 10.dp, vertical = 3.dp),
+                    )
+                }
+                TextButton(onClick = { actions.onNotNow(item) }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Not now", color = Palette.Muted) }
             }
         }
     }
@@ -302,14 +296,6 @@ private fun LoadingList(modifier: Modifier) {
         }
         Spacer(Modifier.height(8.dp))
     }
-}
-
-private fun icon(group: CategoryGroup): ImageVector = when (group) {
-    CategoryGroup.Food -> Icons.Outlined.LocalCafe
-    CategoryGroup.Nature -> Icons.Outlined.Park
-    CategoryGroup.Culture -> Icons.Outlined.Museum
-    CategoryGroup.Shops -> Icons.Outlined.Storefront
-    else -> Icons.Outlined.Place
 }
 
 @Composable
@@ -345,4 +331,79 @@ private fun MenuChoice(label: String, selected: Boolean, onClick: () -> Unit) {
         onClick = onClick,
         trailingIcon = { if (selected) Icon(Icons.Outlined.Check, contentDescription = "Selected", tint = Palette.Accent) },
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SearchField(query: String, onQuery: (String) -> Unit, modifier: Modifier) {
+    val interaction = remember { MutableInteractionSource() }
+    val colors = OutlinedTextFieldDefaults.colors(
+        unfocusedContainerColor = Palette.PanelHigh,
+        focusedContainerColor = Palette.PanelHigh,
+        unfocusedBorderColor = Color.Transparent,
+        focusedBorderColor = Palette.Outline,
+    )
+    val shape = MaterialTheme.shapes.extraLarge
+    BasicTextField(
+        value = query,
+        onValueChange = onQuery,
+        singleLine = true,
+        textStyle = MaterialTheme.typography.bodyLarge.copy(color = Palette.Foreground),
+        cursorBrush = SolidColor(Palette.Accent),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        interactionSource = interaction,
+        modifier = modifier.heightIn(min = 56.dp),
+    ) { field ->
+        OutlinedTextFieldDefaults.DecorationBox(
+            value = query,
+            innerTextField = field,
+            enabled = true,
+            singleLine = true,
+            visualTransformation = VisualTransformation.None,
+            interactionSource = interaction,
+            placeholder = { Text("Search", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { onQuery("") }) { Icon(Icons.Outlined.Close, contentDescription = "Clear search") }
+                }
+            },
+            colors = colors,
+            container = {
+                OutlinedTextFieldDefaults.Container(
+                    enabled = true,
+                    isError = false,
+                    interactionSource = interaction,
+                    colors = colors,
+                    shape = shape,
+                    focusedBorderThickness = 1.dp,
+                    unfocusedBorderThickness = 1.dp,
+                )
+            },
+        )
+    }
+}
+
+private fun loadingText(state: DiscoverUiState): String? = when {
+    state.content == DiscoverContent.Loading -> "Finding places"
+    state.content == DiscoverContent.LoadingArea -> "Loading places for your area"
+    state.loadingMore -> "More places are on the way"
+    else -> null
+}
+
+@Composable
+private fun LoadingPill(text: String, modifier: Modifier) {
+    Row(
+        modifier
+            .shadow(6.dp, MaterialTheme.shapes.extraLarge)
+            .background(Palette.Panel, MaterialTheme.shapes.extraLarge)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .testTag("mapLoading"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Palette.Accent)
+        Text(text, style = MaterialTheme.typography.bodyMedium)
+    }
 }

@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import lt.ehu.unwalked.core.ui.components.PrimaryButton
 import lt.ehu.unwalked.core.ui.components.SelectableChip
+import lt.ehu.unwalked.core.ui.components.readableWidth
 import lt.ehu.unwalked.core.ui.theme.Palette
 import lt.ehu.unwalked.domain.recommendation.Interest
 
@@ -38,6 +39,7 @@ fun InterestsScreen(initial: Set<Interest>, onSave: (Set<Interest>) -> Unit, onS
     Column(
         Modifier
             .fillMaxSize()
+            .readableWidth()
             .background(Palette.Background)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())

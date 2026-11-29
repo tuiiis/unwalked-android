@@ -2,6 +2,7 @@ package lt.ehu.unwalked.core.ui.map
 
 import android.graphics.RectF
 import android.os.Bundle
+import android.view.Gravity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -14,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -21,7 +23,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -40,8 +44,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import lt.ehu.unwalked.core.ui.components.icon
 import lt.ehu.unwalked.core.ui.theme.LocalPalette
 import lt.ehu.unwalked.core.ui.theme.PaletteColors
+import lt.ehu.unwalked.domain.recommendation.CategoryGroup
 import lt.ehu.unwalked.domain.route.LatLon
 import lt.ehu.unwalked.domain.tracking.GeoMath
 import lt.ehu.unwalked.domain.tracking.Streak
@@ -57,7 +63,9 @@ import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
+import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.layers.TransitionOptions
+import org.maplibre.android.style.sources.GeoJsonOptions
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
@@ -68,7 +76,7 @@ data class HeatCell(val cell: Long, val passes: Int)
 
 data class MapMarker(val lat: Double, val lon: Double, val label: String? = null)
 
-data class MapPlace(val id: Long, val lat: Double, val lon: Double)
+data class MapPlace(val id: Long, val lat: Double, val lon: Double, val group: CategoryGroup = CategoryGroup.Other)
 
 @Composable
 fun HeatMap(
@@ -81,6 +89,9 @@ fun HeatMap(
     position: MapMarker? = null,
     fitToRoute: Boolean = false,
     fitToPlaces: Boolean = false,
+    focusSelected: Boolean = false,
+    revealPlaces: Boolean = false,
+    clusterPlaces: Boolean = false,
     coveredBottom: Float = 0f,
     initialCentre: LatLon = LatLon.VILNIUS,
     walkedStreets: suspend (List<Streak>) -> List<GlowLine> = { emptyList() },
@@ -92,6 +103,8 @@ fun HeatMap(
     val palette = LocalPalette.current
     val currentOnPlaceClick by rememberUpdatedState(onPlaceClick)
     val context = LocalContext.current
+    val density = LocalDensity.current
+    val pinIcons = PinGroups.associateWith { rememberVectorPainter(it.icon()) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
@@ -129,6 +142,9 @@ fun HeatMap(
             loaded.addOnCameraMoveListener { zoom.value = loaded.cameraPosition.zoom }
             loaded.addOnCameraIdleListener { zoom.value = loaded.cameraPosition.zoom }
             loaded.uiSettings.isAttributionEnabled = true
+            loaded.uiSettings.attributionGravity = Gravity.TOP or Gravity.END
+            val margin = with(density) { ATTRIBUTION_MARGIN_DP.dp.roundToPx() }
+            loaded.uiSettings.setAttributionMargins(0, margin, margin, 0)
             loaded.uiSettings.isLogoEnabled = false
             loaded.uiSettings.isCompassEnabled = false
             loaded.uiSettings.isRotateGesturesEnabled = false
@@ -140,14 +156,25 @@ fun HeatMap(
                 ready.addSource(GeoJsonSource(POSITION))
                 trailLayers(palette).forEach { ready.addLayerBelow(it, if (palette.isDark) MapStyle.DARK_LABELS else MapStyle.LIGHT_LABELS) }
                 routeLayers(palette.route.toArgb()).forEach(ready::addLayer)
-                ready.addSource(GeoJsonSource(PLACES))
-                val placeColor = Expression.switchCase(Expression.get(SELECTED), Expression.color(palette.route.toArgb()), Expression.color(palette.place.toArgb()))
-                ready.addLayer(dotBloom("$PLACES-bloom", PLACES, placeColor, Expression.switchCase(Expression.get(SELECTED), Expression.literal(20f), Expression.literal(10f))))
-                ready.addLayer(dotCore(PLACES, PLACES, placeColor, Expression.switchCase(Expression.get(SELECTED), Expression.literal(7f), Expression.literal(3.5f))))
+                val placeSource = GeoJsonSource(PLACES, GeoJsonOptions().withCluster(clusterPlaces).withClusterMaxZoom(CLUSTER_MAX_ZOOM).withClusterRadius(CLUSTER_RADIUS))
+                ready.addSource(placeSource)
+                ready.addSource(GeoJsonSource(CHOSEN))
+                ready.addPins(palette, pinIcons, density)
+                ready.addLayer(clusterCircles(palette))
+                ready.addLayer(clusterCounts(palette))
+                ready.addLayer(placePins(PLACES, PLACES).withFilter(Expression.not(Expression.has(POINT_COUNT))))
+                ready.addLayer(placePins(CHOSEN, CHOSEN))
                 loaded.addOnMapClickListener { tapped ->
                     val screen = loaded.projection.toScreenLocation(tapped)
-                    val hit = loaded.queryRenderedFeatures(RectF(screen.x - TAP_SLOP, screen.y - TAP_SLOP, screen.x + TAP_SLOP, screen.y + TAP_SLOP), PLACES).firstOrNull()
-                    currentOnPlaceClick(hit?.getNumberProperty(PLACE_ID)?.toLong())
+                    val area = RectF(screen.x - TAP_SLOP, screen.y - TAP_SLOP, screen.x + TAP_SLOP, screen.y + TAP_SLOP)
+                    val hit = loaded.queryRenderedFeatures(area, CHOSEN, PLACES, CLUSTERS).firstOrNull()
+                    if (hit != null && hit.hasProperty(POINT_COUNT)) {
+                        val centre = hit.geometry() as Point
+                        val zoomIn = placeSource.getClusterExpansionZoom(hit).toDouble()
+                        loaded.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(centre.latitude(), centre.longitude()), zoomIn), CLUSTER_MILLIS)
+                    } else {
+                        currentOnPlaceClick(hit?.getNumberProperty(PLACE_ID)?.toLong())
+                    }
                     hit != null
                 }
                 val markerColor = Expression.color(palette.warning.toArgb())
@@ -226,6 +253,20 @@ fun HeatMap(
         }
     }
 
+    LaunchedEffect(style, selectedPlace, focusSelected) {
+        val target = map ?: return@LaunchedEffect
+        if (style == null || !focusSelected) return@LaunchedEffect
+        val place = places.firstOrNull { it.id == selectedPlace } ?: return@LaunchedEffect
+        val top = with(density) { PLACE_CARD_DP.dp.toPx() }.toDouble()
+        val bottom = mapView.height * coveredBottom.toDouble()
+        val camera = CameraPosition.Builder()
+            .target(LatLng(place.lat, place.lon))
+            .zoom(maxOf(target.cameraPosition.zoom, PLACE_ZOOM))
+            .padding(0.0, top, 0.0, bottom)
+            .build()
+        target.animateCamera(CameraUpdateFactory.newCameraPosition(camera), PLACE_MILLIS)
+    }
+
     LaunchedEffect(style, places, fitToPlaces) {
         val target = map ?: return@LaunchedEffect
         if (style == null || !fitToPlaces || places.isEmpty()) return@LaunchedEffect
@@ -258,15 +299,22 @@ fun HeatMap(
         target.animateCamera(update, FOCUS_MILLIS)
     }
 
+    var revealedPlaces by remember { mutableIntStateOf(0) }
     LaunchedEffect(style, places, selectedPlace) {
         val ready = style ?: return@LaunchedEffect
-        val features = places.map { place ->
-            Feature.fromGeometry(Point.fromLngLat(place.lon, place.lat)).apply {
-                addNumberProperty(PLACE_ID, place.id)
-                addBooleanProperty(SELECTED, place.id == selectedPlace)
-            }
+        val source = ready.getSource(PLACES) as? GeoJsonSource ?: return@LaunchedEffect
+        val chosen = places.firstOrNull { it.id == selectedPlace }
+        (ready.getSource(CHOSEN) as? GeoJsonSource)?.setGeoJson(FeatureCollection.fromFeatures(listOfNotNull(chosen?.let { placeFeature(it, true) })))
+        val features = places.filter { it.id != selectedPlace }.map { placeFeature(it, false) }
+        var shown = if (revealPlaces) revealedPlaces.coerceAtMost(features.size) else features.size
+        while (shown < features.size) {
+            source.setGeoJson(FeatureCollection.fromFeatures(features.take(shown)))
+            revealedPlaces = shown
+            shown += REVEAL_STEP
+            delay(REVEAL_STEP_MILLIS)
         }
-        (ready.getSource(PLACES) as? GeoJsonSource)?.setGeoJson(FeatureCollection.fromFeatures(features))
+        source.setGeoJson(FeatureCollection.fromFeatures(features))
+        revealedPlaces = features.size
     }
 
     LaunchedEffect(style, position) {
@@ -377,6 +425,43 @@ private fun routeLayer(id: String, color: Int, width: Expression, blur: Expressi
         ).toTypedArray(),
     )
 
+private fun placeFeature(place: MapPlace, selected: Boolean): Feature =
+    Feature.fromGeometry(Point.fromLngLat(place.lon, place.lat)).apply {
+        addNumberProperty(PLACE_ID, place.id)
+        addBooleanProperty(SELECTED, selected)
+        addStringProperty(KIND, if (place.group in PinGroups) place.group.name else CategoryGroup.Other.name)
+    }
+
+private fun placePins(id: String, source: String): SymbolLayer {
+    val selected = Expression.get(SELECTED)
+    return SymbolLayer(id, source).withProperties(
+        PropertyFactory.iconImage(Expression.concat(Expression.literal("pin-"), Expression.get(KIND), Expression.switchCase(selected, Expression.literal("-selected"), Expression.literal("")))),
+        PropertyFactory.iconAnchor(Property.ICON_ANCHOR_BOTTOM),
+        PropertyFactory.iconAllowOverlap(true),
+        PropertyFactory.iconIgnorePlacement(true),
+    )
+}
+
+private fun clusterCircles(palette: PaletteColors): CircleLayer =
+    CircleLayer(CLUSTERS, PLACES).withFilter(Expression.has(POINT_COUNT)).withProperties(
+        PropertyFactory.circleColor(palette.pins[1].toArgb()),
+        PropertyFactory.circleRadius(
+            Expression.step(Expression.get(POINT_COUNT), Expression.literal(15f), Expression.stop(10, 18f), Expression.stop(50, 22f)),
+        ),
+        PropertyFactory.circleStrokeColor(palette.background.toArgb()),
+        PropertyFactory.circleStrokeWidth(1.5f),
+    )
+
+private fun clusterCounts(palette: PaletteColors): SymbolLayer =
+    SymbolLayer("$CLUSTERS-count", PLACES).withFilter(Expression.has(POINT_COUNT)).withProperties(
+        PropertyFactory.textField(Expression.toString(Expression.get(POINT_COUNT))),
+        PropertyFactory.textFont(arrayOf("Noto Sans Bold")),
+        PropertyFactory.textSize(13f),
+        PropertyFactory.textColor(palette.onPin.toArgb()),
+        PropertyFactory.textAllowOverlap(true),
+        PropertyFactory.textIgnorePlacement(true),
+    )
+
 private fun dotBloom(id: String, source: String, color: Expression, radius: Expression): CircleLayer =
     CircleLayer(id, source).withProperties(
         PropertyFactory.circleRadius(radius),
@@ -449,6 +534,19 @@ private const val BUSIEST_AREA_RESOLUTION = 8
 private const val MARKER = "marker"
 private const val POSITION = "position"
 private const val PLACES = "places"
+private const val CHOSEN = "places-chosen"
+private const val CLUSTERS = "places-clusters"
+private const val POINT_COUNT = "point_count"
+private const val CLUSTER_MAX_ZOOM = 14
+private const val CLUSTER_RADIUS = 44
+private const val CLUSTER_MILLIS = 500
+private const val PLACE_ZOOM = 16.0
+private const val PLACE_MILLIS = 600
+private const val PLACE_CARD_DP = 96
+private const val ATTRIBUTION_MARGIN_DP = 6
 private const val PLACE_ID = "id"
 private const val SELECTED = "selected"
+private const val KIND = "kind"
+private const val REVEAL_STEP = 6
+private const val REVEAL_STEP_MILLIS = 45L
 private const val TAP_SLOP = 24f

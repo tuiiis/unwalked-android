@@ -12,6 +12,12 @@ enum class Retention(val label: String, val days: Long?) {
     Quarter("3 months", 90),
 }
 
+enum class ThemeMode(val label: String) {
+    System("Same as the phone"),
+    Light("Light"),
+    Dark("Dark"),
+}
+
 class Preferences(context: Context) {
     private val prefs = context.getSharedPreferences("preferences", Context.MODE_PRIVATE)
 
@@ -20,6 +26,7 @@ class Preferences(context: Context) {
     private val mutableRecording = MutableStateFlow(prefs.getBoolean(RECORDING, false))
     private val mutableSnoozedUntil = MutableStateFlow(prefs.getLong(SNOOZE, 0L))
     private val mutableFoundSomethingNew = MutableStateFlow(prefs.getBoolean(FOUND_NEW, false))
+    private val mutableTheme = MutableStateFlow(ThemeMode.entries.firstOrNull { it.name == prefs.getString(THEME, null) } ?: ThemeMode.System)
     private val mutableInterests = MutableStateFlow(
         prefs.getStringSet(INTERESTS, emptySet()).orEmpty().mapNotNull { name -> Interest.entries.firstOrNull { it.name == name } }.toSet(),
     )
@@ -30,11 +37,17 @@ class Preferences(context: Context) {
     val reminderSnoozedUntil: StateFlow<Long> = mutableSnoozedUntil.asStateFlow()
     val foundSomethingNew: StateFlow<Boolean> = mutableFoundSomethingNew.asStateFlow()
     val interests: StateFlow<Set<Interest>> = mutableInterests.asStateFlow()
+    val theme: StateFlow<ThemeMode> = mutableTheme.asStateFlow()
     val interestsAsked: Boolean get() = prefs.getBoolean(INTERESTS_ASKED, false)
 
     fun setStudyConsent(value: Boolean) = save(STUDY, value) { mutableStudyConsent.value = it }
     fun setRecording(value: Boolean) = save(RECORDING, value) { mutableRecording.value = it }
     fun setFoundSomethingNew(value: Boolean) = save(FOUND_NEW, value) { mutableFoundSomethingNew.value = it }
+
+    fun setTheme(value: ThemeMode) {
+        prefs.edit().putString(THEME, value.name).apply()
+        mutableTheme.value = value
+    }
 
     fun setInterests(value: Set<Interest>) {
         prefs.edit().putStringSet(INTERESTS, value.map { it.name }.toSet()).putBoolean(INTERESTS_ASKED, true).apply()
@@ -67,6 +80,7 @@ class Preferences(context: Context) {
         const val SNOOZE = "reminder_snoozed_until"
         const val FOUND_NEW = "found_something_new"
         const val INTERESTS = "interests"
+        const val THEME = "theme"
         const val INTERESTS_ASKED = "interests_asked"
     }
 }
