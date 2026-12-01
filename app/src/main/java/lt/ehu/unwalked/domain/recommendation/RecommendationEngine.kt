@@ -71,14 +71,14 @@ class RecommendationEngine(private val walkingMetresPerMinute: Double = 80.0, pr
     fun filter(
         recommendations: List<Recommendation>,
         query: String,
-        group: CategoryGroup,
+        groups: Set<CategoryGroup>,
         order: SortOrder,
         here: HabitualPoint? = null,
         interests: Set<Interest> = emptySet(),
     ): List<Recommendation> {
         val needle = query.trim().lowercase()
         val filtered = recommendations.filter { recommendation ->
-            (group == CategoryGroup.All || recommendation.categoryGroup == group) &&
+            (groups.isEmpty() || recommendation.categoryGroup in groups) &&
                 (needle.isEmpty() || recommendation.place.name.lowercase().contains(needle) || recommendation.place.category.replace('_', ' ').contains(needle))
         }
         return when (order) {

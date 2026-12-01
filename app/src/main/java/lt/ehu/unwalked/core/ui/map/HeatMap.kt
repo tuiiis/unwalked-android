@@ -155,7 +155,7 @@ fun HeatMap(
                 ready.addSource(GeoJsonSource(MARKER))
                 ready.addSource(GeoJsonSource(POSITION))
                 trailLayers(palette).forEach { ready.addLayerBelow(it, if (palette.isDark) MapStyle.DARK_LABELS else MapStyle.LIGHT_LABELS) }
-                routeLayers(palette.route.toArgb()).forEach(ready::addLayer)
+                routeLayers(palette.route.toArgb(), palette.isDark).forEach(ready::addLayer)
                 ready.addSource(GeoJsonSource(PLACES))
                 ready.addSource(GeoJsonSource(CHOSEN))
                 ready.addPins(palette, pinIcons, density)
@@ -414,9 +414,9 @@ private fun trailLayer(
             ).toTypedArray(),
         )
 
-private fun routeLayers(color: Int): List<LineLayer> = listOf(
-    routeLayer("$ROUTE-bloom", color, width = byZoom(10f to 14f, 14f to 20f, 17f to 34f), blur = byZoom(10f to 10f, 14f to 15f, 17f to 26f), opacity = 0.55f),
-    routeLayer("$ROUTE-halo", color, width = byZoom(10f to 6f, 14f to 8f, 17f to 12f), blur = byZoom(10f to 3f, 14f to 4f, 17f to 6f), opacity = 0.85f),
+private fun routeLayers(color: Int, dark: Boolean): List<LineLayer> = listOf(
+    routeLayer("$ROUTE-bloom", color, width = byZoom(10f to 14f, 14f to 20f, 17f to 34f), blur = byZoom(10f to 10f, 14f to 15f, 17f to 26f), opacity = if (dark) 0.55f else 0.18f),
+    routeLayer("$ROUTE-halo", color, width = byZoom(10f to 6f, 14f to 8f, 17f to 12f), blur = byZoom(10f to 3f, 14f to 4f, 17f to 6f), opacity = if (dark) 0.85f else 0.35f),
     routeLayer(ROUTE, color, width = byZoom(10f to 2f, 14f to 2.8f, 17f to 4f), blur = null, opacity = 1f),
 )
 

@@ -48,7 +48,7 @@ fun InterestsScreen(initial: Set<Interest>, onSave: (Set<Interest>) -> Unit, onS
     ) {
         Text("What do you like to find?", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
         Text(
-            "Pick a few. Places like these come first in your recommendations. You can change this later in Data and privacy.",
+            "Pick what you like. Your place filter starts with these, and they come first in recommendations. You can change this later in Data and privacy.",
             style = MaterialTheme.typography.bodyMedium,
             color = Palette.Muted,
         )

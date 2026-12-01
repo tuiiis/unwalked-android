@@ -28,7 +28,7 @@ class Preferences(context: Context) {
     private val mutableFoundSomethingNew = MutableStateFlow(prefs.getBoolean(FOUND_NEW, false))
     private val mutableTheme = MutableStateFlow(ThemeMode.entries.firstOrNull { it.name == prefs.getString(THEME, null) } ?: ThemeMode.System)
     private val mutableInterests = MutableStateFlow(
-        prefs.getStringSet(INTERESTS, emptySet()).orEmpty().mapNotNull { name -> Interest.entries.firstOrNull { it.name == name } }.toSet(),
+        prefs.getStringSet(INTERESTS, emptySet()).orEmpty().mapNotNull(Interest::stored).toSet(),
     )
 
     val studyConsent: StateFlow<Boolean> = mutableStudyConsent.asStateFlow()

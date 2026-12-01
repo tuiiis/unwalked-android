@@ -12,6 +12,7 @@ import lt.ehu.unwalked.data.feedback.FeedbackRepository
 import lt.ehu.unwalked.domain.recommendation.CandidateCells
 import lt.ehu.unwalked.domain.recommendation.CategoryGroup
 import lt.ehu.unwalked.domain.recommendation.HabitualPoint
+import lt.ehu.unwalked.domain.recommendation.Interest
 import lt.ehu.unwalked.domain.recommendation.PlaceCandidate
 import lt.ehu.unwalked.domain.recommendation.PopularPlace
 import lt.ehu.unwalked.domain.recommendation.RecommendationEngine
@@ -81,6 +82,8 @@ class DiscoverViewModelTest {
         assertEquals(listOf("Cat Cafe", "Bernardine Garden"), vm.ready().items.map { it.place.name })
         vm.onGroup(CategoryGroup.Nature)
         assertEquals(listOf("Bernardine Garden"), vm.ready().items.map { it.place.name })
+        vm.onGroup(CategoryGroup.Food)
+        assertEquals(listOf("Cat Cafe", "Bernardine Garden"), vm.ready().items.map { it.place.name })
         vm.onGroup(CategoryGroup.All)
         vm.onQuery("cat")
         assertEquals(listOf("Cat Cafe"), vm.ready().items.map { it.place.name })
@@ -222,5 +225,23 @@ class DiscoverViewModelTest {
 
         val after = vm.state.first { it.tab == DiscoverTab.NewForYou && it.content is DiscoverContent.Ready }
         assertEquals(listOf("Cat Cafe", "Bernardine Garden"), (after.content as DiscoverContent.Ready).items.map { it.place.name })
+    }
+
+    @Test
+    fun theFilterStartsWithTheChosenInterests() = runTest {
+        val vm = DiscoverViewModel(
+            FakeHabitualSource(mapOf(homeCell to 4), listOf(home)),
+            places,
+            FakeHiddenPlaceDao(),
+            FeedbackRepository(outbox, api, SafeApiCall(NetworkModule.json), consent = { consent }),
+            CandidateCells(h3, 9),
+            RecommendationEngine(),
+            ErrorReporter(log = { _, _ -> }),
+            position = { home },
+            interests = MutableStateFlow(setOf(Interest.Parks)),
+        ).apply { onTab(DiscoverTab.NewForYou) }
+
+        assertEquals(setOf(CategoryGroup.Nature), vm.state.first { it.content is DiscoverContent.Ready }.groups)
+        assertEquals(listOf("Bernardine Garden"), vm.ready().items.map { it.place.name })
     }
 }

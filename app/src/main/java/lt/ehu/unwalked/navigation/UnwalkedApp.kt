@@ -262,7 +262,7 @@ private fun MainFlow(container: AppContainer) {
                     val request = RouteRequest(args.kilometres, RouteShape.valueOf(args.shape), RoutePreference.valueOf(args.preference), destination)
                     val appContext = LocalContext.current.applicationContext
                     val vm = rememberViewModel {
-                        RouteViewModel(request, container.history, { CurrentPosition(appContext, container.history::lastKnownPosition).get() ?: StartingPoint(appContext).country()?.let { HabitualPoint(it.lat, it.lon) } }, container.routes, container.places, RoutePlanner(), container.h3, container.errors)
+                        RouteViewModel(request, container.history, { CurrentPosition(appContext, container.history::lastKnownPosition).get() ?: StartingPoint(appContext).country()?.let { HabitualPoint(it.lat, it.lon) } }, container.routes, container.places, RoutePlanner(), container.h3, container.errors, { container.preferences.interests.value })
                     }
                     val state by vm.state.collectAsStateWithLifecycle()
                     val cells by container.history.cells.collectAsStateWithLifecycle(emptyList())
@@ -463,7 +463,7 @@ private fun MapRoute(container: AppContainer, nav: NavHostController, calculator
             onLater = vm::snoozeReminder,
             onEndWalk = vm::endWalk,
         ),
-        filters = { PlaceFilters(suggestions.group, suggestions.order, discover::onGroup, discover::onOrder) },
+        filters = { PlaceFilters(suggestions.groups, suggestions.order, discover::onGroup, discover::onOrder) },
     ) { modifier ->
         HeatMap(
             container.h3,

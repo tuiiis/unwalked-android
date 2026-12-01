@@ -129,7 +129,7 @@ fun DiscoverScreen(state: DiscoverUiState, actions: DiscoverActions, focusSearch
             Row(Modifier.padding(start = 4.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = actions.onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
                 SearchField(state.query, actions.onQuery, Modifier.weight(1f).focusRequester(focus).testTag("query"))
-                PlaceFilters(state.group, state.order, actions.onGroup, actions.onOrder)
+                PlaceFilters(state.groups, state.order, actions.onGroup, actions.onOrder)
                 IconButton(onClick = { showMap = !showMap }, modifier = Modifier.testTag("toggleMap")) {
                     Icon(
                         if (showMap) Icons.AutoMirrored.Outlined.ViewList else Icons.Outlined.Map,
@@ -355,9 +355,9 @@ private fun LoadingList(modifier: Modifier) {
 }
 
 @Composable
-fun PlaceFilters(group: CategoryGroup, order: SortOrder, onGroup: (CategoryGroup) -> Unit, onOrder: (SortOrder) -> Unit) {
+fun PlaceFilters(groups: Set<CategoryGroup>, order: SortOrder, onGroup: (CategoryGroup) -> Unit, onOrder: (SortOrder) -> Unit) {
     var open by remember { mutableStateOf(false) }
-    val filtered = group != CategoryGroup.All || order != SortOrder.BestMatch
+    val filtered = groups.isNotEmpty() || order != SortOrder.BestMatch
     Box {
         IconButton(onClick = { open = true }, modifier = Modifier.testTag("filters")) {
             BadgedBox(badge = { if (filtered) Badge(containerColor = Palette.Accent) }) {
@@ -367,10 +367,7 @@ fun PlaceFilters(group: CategoryGroup, order: SortOrder, onGroup: (CategoryGroup
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Palette.Panel) {
             MenuSection("Show")
             (CategoryGroup.entries - CategoryGroup.Other).forEach { choice ->
-                MenuChoice(choice.label, choice == group) {
-                    onGroup(choice)
-                    open = false
-                }
+                MenuChoice(choice.label, if (choice == CategoryGroup.All) groups.isEmpty() else choice in groups) { onGroup(choice) }
             }
             HorizontalDivider(color = Palette.Line)
             MenuSection("Sort by")

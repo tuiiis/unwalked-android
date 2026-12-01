@@ -58,7 +58,7 @@ class RecommendationEngineTest {
     fun overlookedPlacesComeFirstAndSayHowOftenYouPassed() {
         val street = listOf(HabitualPoint(home.lat, home.lon, walks = 15))
         val ranked = engine.rank(listOf(place(1, "Corner gallery", "art_gallery", 30.0), place(2, "Far park", "park", 200.0)), emptySet(), street, emptySet())
-        val best = engine.filter(ranked, "", CategoryGroup.All, SortOrder.BestMatch)
+        val best = engine.filter(ranked, "", emptySet(), SortOrder.BestMatch)
         assertEquals(listOf("Corner gallery", "Far park"), best.map { it.place.name })
         assertEquals("You have walked past it 15 times", best.first().reason)
     }
@@ -83,11 +83,11 @@ class RecommendationEngineTest {
             listOf(home),
             emptySet(),
         )
-        assertEquals(listOf("Near cafe", "Old church", "Far cafe"), engine.filter(ranked, "", CategoryGroup.All, SortOrder.BestMatch).map { it.place.name })
-        assertEquals(listOf("Near cafe", "Old church", "Far cafe"), engine.filter(ranked, "", CategoryGroup.All, SortOrder.Closest).map { it.place.name })
-        assertEquals(listOf("Near cafe", "Far cafe"), engine.filter(ranked, "", CategoryGroup.Food, SortOrder.Closest).map { it.place.name })
-        assertEquals(listOf("Far cafe"), engine.filter(ranked, "coffee", CategoryGroup.All, SortOrder.Closest).map { it.place.name })
-        assertEquals(listOf("Old church"), engine.filter(ranked, "CHURCH", CategoryGroup.All, SortOrder.Closest).map { it.place.name })
+        assertEquals(listOf("Near cafe", "Old church", "Far cafe"), engine.filter(ranked, "", emptySet(), SortOrder.BestMatch).map { it.place.name })
+        assertEquals(listOf("Near cafe", "Old church", "Far cafe"), engine.filter(ranked, "", emptySet(), SortOrder.Closest).map { it.place.name })
+        assertEquals(listOf("Near cafe", "Far cafe"), engine.filter(ranked, "", setOf(CategoryGroup.Food), SortOrder.Closest).map { it.place.name })
+        assertEquals(listOf("Far cafe"), engine.filter(ranked, "coffee", emptySet(), SortOrder.Closest).map { it.place.name })
+        assertEquals(listOf("Old church"), engine.filter(ranked, "CHURCH", emptySet(), SortOrder.Closest).map { it.place.name })
     }
 
     @Test
@@ -103,21 +103,34 @@ class RecommendationEngineTest {
     fun closestSortsByWhereTheUserIsNow() {
         val ranked = engine.rank(listOf(place(1, "North cafe", "cafe", 300.0), place(2, "South cafe", "cafe", -400.0)), emptySet(), listOf(home), emptySet())
         val south = HabitualPoint(home.lat - 600.0 / 111_320.0, home.lon)
-        assertEquals(listOf("North cafe", "South cafe"), engine.filter(ranked, "", CategoryGroup.All, SortOrder.Closest).map { it.place.name })
-        assertEquals(listOf("South cafe", "North cafe"), engine.filter(ranked, "", CategoryGroup.All, SortOrder.Closest, here = south).map { it.place.name })
+        assertEquals(listOf("North cafe", "South cafe"), engine.filter(ranked, "", emptySet(), SortOrder.Closest).map { it.place.name })
+        assertEquals(listOf("South cafe", "North cafe"), engine.filter(ranked, "", emptySet(), SortOrder.Closest, here = south).map { it.place.name })
     }
 
     @Test
     fun interestsComeFirstInBestMatch() {
         val ranked = engine.rank(listOf(place(1, "Corner cafe", "cafe", 30.0), place(2, "City museum", "history_museum", 400.0)), emptySet(), listOf(home), emptySet())
-        assertEquals("Corner cafe", engine.filter(ranked, "", CategoryGroup.All, SortOrder.BestMatch).first().place.name)
-        assertEquals("City museum", engine.filter(ranked, "", CategoryGroup.All, SortOrder.BestMatch, interests = setOf(Interest.Museums)).first().place.name)
+        assertEquals("Corner cafe", engine.filter(ranked, "", emptySet(), SortOrder.BestMatch).first().place.name)
+        assertEquals("City museum", engine.filter(ranked, "", emptySet(), SortOrder.BestMatch, interests = setOf(Interest.Culture)).first().place.name)
     }
 
     @Test
     fun interestTopicsMatchCatalogueCategories() {
-        assertEquals(listOf(Interest.Coffee), Interest.entries.filter { it.matches("coffee_shop") })
+        assertEquals(listOf(Interest.Food), Interest.entries.filter { it.matches("coffee_shop") })
         assertEquals(listOf(Interest.Parks), Interest.entries.filter { it.matches("botanical_garden") })
         assertEquals(emptyList<Interest>(), Interest.entries.filter { it.matches("parking_lot") })
+    }
+
+    @Test
+    fun interestsMatchTheFilterGroupsAndKeepEarlierChoices() {
+        assertEquals(listOf("Food and drink", "Parks", "Culture", "Shops"), Interest.entries.map { it.label })
+        assertEquals(listOf(Interest.Food, Interest.Culture, Interest.Parks, Interest.Shops), listOf("Coffee", "Museums", "Squares", "Markets").map { Interest.stored(it) })
+        assertEquals(Interest.Food, Interest.stored("Food"))
+    }
+
+    @Test
+    fun severalGroupsCanBeShownAtOnce() {
+        val ranked = engine.rank(listOf(place(1, "Corner cafe", "cafe", 30.0), place(2, "City museum", "history_museum", 400.0), place(3, "Green park", "park", 200.0)), emptySet(), listOf(home), emptySet())
+        assertEquals(setOf("Corner cafe", "Green park"), engine.filter(ranked, "", setOf(CategoryGroup.Food, CategoryGroup.Nature), SortOrder.BestMatch).map { it.place.name }.toSet())
     }
 }

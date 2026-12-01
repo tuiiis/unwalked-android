@@ -52,7 +52,7 @@ data class DiscoverUiState(
     val tabs: List<DiscoverTab> = listOf(DiscoverTab.Closest, DiscoverTab.Popular),
     val city: String? = null,
     val query: String = "",
-    val group: CategoryGroup = CategoryGroup.All,
+    val groups: Set<CategoryGroup> = emptySet(),
     val order: SortOrder = SortOrder.BestMatch,
     val content: DiscoverContent = DiscoverContent.Loading,
     val justHidden: Recommendation? = null,
@@ -78,7 +78,7 @@ class DiscoverViewModel(
     private val dataChanges: Flow<Int> = emptyFlow(),
 ) : ViewModel() {
     private val query = MutableStateFlow("")
-    private val group = MutableStateFlow(CategoryGroup.All)
+    private val groups = MutableStateFlow(interests.value.map { it.group }.toSet())
     private val order = MutableStateFlow(SortOrder.BestMatch)
     private val loaded = MutableStateFlow<DiscoverContent>(DiscoverContent.Loading)
     private val loadingMore = MutableStateFlow(false)
@@ -99,7 +99,7 @@ class DiscoverViewModel(
     private var loadedSince: Long? = null
 
     val state: StateFlow<DiscoverUiState> = combine(
-        combine(query, group, order, here, interests) { q, g, o, h, i -> Filters(q, g, o, h, i) },
+        combine(query, groups, order, here, interests) { q, g, o, h, i -> Filters(q, g, o, h, i) },
         combine(tab, loaded, closest, popular, combine(loadingMore, city, ::Pair)) { t, fresh, near, famous, (more, town) ->
             val content = when (t) {
                 DiscoverTab.Closest -> near
@@ -126,7 +126,7 @@ class DiscoverViewModel(
             tabs = if (shown.withHistory) DiscoverTab.entries else listOf(DiscoverTab.Closest, DiscoverTab.Popular),
             city = shown.city,
             query = q,
-            group = g,
+            groups = g,
             order = o,
             content = if (content is DiscoverContent.Ready) DiscoverContent.Ready(engine.filter(visible, q, g, o, h, i), visible.size, content.radiusMetres) else content,
             justHidden = lastHidden,
@@ -138,6 +138,7 @@ class DiscoverViewModel(
         load()
         viewModelScope.launch { sinceChanges.collect { if (it != loadedSince) load() } }
         viewModelScope.launch { dataChanges.drop(1).collect { restart() } }
+        viewModelScope.launch { interests.drop(1).collect { chosen -> groups.value = chosen.map { it.group }.toSet() } }
     }
 
     private fun restart() {
@@ -271,7 +272,11 @@ class DiscoverViewModel(
     }
 
     fun onGroup(value: CategoryGroup) {
-        group.value = value
+        groups.value = when (value) {
+            CategoryGroup.All -> emptySet()
+            in groups.value -> groups.value - value
+            else -> groups.value + value
+        }
     }
 
     fun onOrder(value: SortOrder) {
@@ -315,7 +320,7 @@ class DiscoverViewModel(
 
     private data class Shown(val tab: DiscoverTab, val content: DiscoverContent, val loadingMore: Boolean, val city: String?, val withHistory: Boolean)
 
-    private data class Filters(val query: String, val group: CategoryGroup, val order: SortOrder, val here: HabitualPoint?, val interests: Set<Interest>)
+    private data class Filters(val query: String, val groups: Set<CategoryGroup>, val order: SortOrder, val here: HabitualPoint?, val interests: Set<Interest>)
 
     companion object {
         const val TYPE = "nearby_new_place"

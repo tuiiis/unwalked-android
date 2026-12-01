@@ -32,7 +32,7 @@ class PhotoPrefetch(
         places.prepareAreas(cells)
         val found = places.inCells(cells, PLACE_LIMIT) as? Outcome.Success ?: return 0
         val ranked = engine.rank(found.value, habits.visited, habits.centres, emptySet())
-        val top = engine.filter(ranked, "", CategoryGroup.All, SortOrder.BestMatch).take(limit)
+        val top = engine.filter(ranked, "", emptySet(), SortOrder.BestMatch).take(limit)
         val loader = SingletonImageLoader.get(context)
         var loaded = 0
         top.chunked(PARALLEL).forEach { batch ->

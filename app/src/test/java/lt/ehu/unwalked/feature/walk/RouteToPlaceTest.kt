@@ -137,4 +137,36 @@ class RouteToPlaceTest {
         assertEquals(listOf("Early Park", "Late Bakery"), ready.route.places.map { it.name })
         assertEquals(2, ready.route.newPlaces)
     }
+
+    @Test
+    fun placesRouteVisitsOnlyTheFiveTopRecommendations() = runTest {
+        val h3 = H3Core.newInstance()
+        val start = LatLon(54.6872, 25.2797)
+        val places = (1..8).map { i ->
+            val lat = start.lat + (i * 90.0) / 111_320.0
+            val lon = start.lon + (if (i % 2 == 0) 40.0 else -40.0) / (111_320.0 * Math.cos(Math.toRadians(start.lat)))
+            PlaceCandidate(i.toLong(), "Cafe $i", "cafe", lat, lon, h3.latLngToCell(lat, lon, 11))
+        }
+        val asked = mutableListOf<List<LatLon>>()
+        val vm = RouteViewModel(
+            RouteRequest(3.0, RouteShape.Loop, RoutePreference.Places),
+            FakeHabitualSource(emptyMap(), emptyList()),
+            { HabitualPoint(start.lat, start.lon) },
+            object : RouteRepository {
+                override suspend fun walking(waypoints: List<LatLon>): Outcome<RoutedPath> {
+                    asked += waypoints
+                    return Outcome.Success(RoutedPath(waypoints, 3_000.0))
+                }
+            },
+            FakePlacesRepository(Outcome.Success(places)),
+            RoutePlanner(),
+            h3,
+            ErrorReporter(),
+        )
+        vm.state.first { it is RouteUiState.Ready }
+
+        val stops = asked.first().drop(1).dropLast(1).toSet()
+        val nearest = places.take(5).map { LatLon(it.lat, it.lon) }.toSet()
+        assertEquals(nearest, stops)
+    }
 }

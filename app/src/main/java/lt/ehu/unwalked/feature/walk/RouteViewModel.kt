@@ -19,9 +19,13 @@ import lt.ehu.unwalked.data.places.PlacesRepository
 import lt.ehu.unwalked.data.route.RouteRepository
 import lt.ehu.unwalked.data.route.RoutedPath
 import lt.ehu.unwalked.domain.recommendation.CategoryGroup
+import lt.ehu.unwalked.domain.recommendation.Habits
 import lt.ehu.unwalked.domain.recommendation.HabitualPoint
 import lt.ehu.unwalked.domain.recommendation.HabitualSource
+import lt.ehu.unwalked.domain.recommendation.Interest
 import lt.ehu.unwalked.domain.recommendation.PlaceCandidate
+import lt.ehu.unwalked.domain.recommendation.RecommendationEngine
+import lt.ehu.unwalked.domain.recommendation.SortOrder
 import lt.ehu.unwalked.domain.route.LatLon
 import lt.ehu.unwalked.domain.route.RoutePlan
 import lt.ehu.unwalked.domain.route.RoutePlanner
@@ -50,6 +54,8 @@ class RouteViewModel(
     private val planner: RoutePlanner,
     private val h3: H3Core,
     private val errors: ErrorReporter,
+    private val interests: () -> Set<Interest> = { emptySet() },
+    private val engine: RecommendationEngine = RecommendationEngine(),
 ) : ViewModel() {
     private val mutableState = MutableStateFlow<RouteUiState>(RouteUiState.Building)
     val state: StateFlow<RouteUiState> = mutableState.asStateFlow()
@@ -66,10 +72,11 @@ class RouteViewModel(
         }
         viewModelScope.launch {
             val origin = start()?.let { LatLon(it.lat, it.lon) } ?: LatLon.VILNIUS
-            val visited = habitual.habitual().visited
+            val habits = habitual.habitual()
+            val visited = habits.visited
             val nearby = nearbyPlaces(origin)
             val target = request.destination
-            val routed = if (target != null) routes.walking(listOf(origin, target)) else planned(origin, visited, nearby)
+            val routed = if (target != null) routes.walking(listOf(origin, target)) else planned(origin, habits, nearby)
             val keepSpurs = request.preference == RoutePreference.Places
             mutableState.value = when (routed) {
                 is Outcome.Success -> {
@@ -97,15 +104,23 @@ class RouteViewModel(
 
     private fun fits(metres: Double): Boolean = abs(metres / 1000 - request.kilometres) / request.kilometres <= TOLERANCE
 
-    private suspend fun planned(origin: LatLon, visited: Set<Long>, nearby: List<PlaceCandidate>): Outcome<RoutedPath> {
-        val worth = worthVisiting(nearby, visited)
-        val bearing = byBearing(origin, visited, nearby)
-        if (request.preference != RoutePreference.Places || worth.isEmpty()) return closest(bearing)
-        val found = (bearing + toured(origin, worth.map { LatLon(it.lat, it.lon) })).filterIsInstance<Outcome.Success<RoutedPath>>().map { it.value }
+    private suspend fun planned(origin: LatLon, habits: Habits, nearby: List<PlaceCandidate>): Outcome<RoutedPath> {
+        val best = if (request.preference == RoutePreference.Places) withContext(Dispatchers.Default) { top(origin, habits, nearby) } else emptyList()
+        if (best.isEmpty()) return closest(byBearing(origin, habits.visited, nearby))
+        val found = toured(origin, best.map { LatLon(it.lat, it.lon) }).filterIsInstance<Outcome.Success<RoutedPath>>().map { it.value }
         val chosen = withContext(Dispatchers.Default) {
-            found.filter { fits(it.metres) }.maxByOrNull { reach(it.path, worth) } ?: found.minByOrNull { abs(it.metres / 1000 - request.kilometres) }
+            found.filter { fits(it.metres) }.maxByOrNull { reach(it.path, best) } ?: found.minByOrNull { abs(it.metres / 1000 - request.kilometres) }
         }
-        return chosen?.let { Outcome.Success(it) } ?: bearing.first()
+        return chosen?.let { Outcome.Success(it) } ?: closest(byBearing(origin, habits.visited, nearby))
+    }
+
+    private fun top(origin: LatLon, habits: Habits, nearby: List<PlaceCandidate>): List<PlaceCandidate> {
+        val ranked = if (habits.centres.isEmpty()) {
+            engine.near(nearby, HabitualPoint(origin.lat, origin.lon), habits.visited)
+        } else {
+            engine.rank(nearby, habits.visited, habits.centres, emptySet(), maxMetres = Double.MAX_VALUE)
+        }
+        return engine.filter(ranked, "", emptySet(), SortOrder.BestMatch, interests = interests()).take(TOP_PLACES).map { it.place }
     }
 
     private suspend fun byBearing(origin: LatLon, visited: Set<Long>, nearby: List<PlaceCandidate>): List<Outcome<RoutedPath>> {
@@ -125,8 +140,11 @@ class RouteViewModel(
         var kilometres = request.kilometres
         var shorter: Double? = null
         var longer: Double? = null
+        var previous: List<LatLon>? = null
         for (attempt in 1..TOUR_ATTEMPTS) {
             val plan = withContext(Dispatchers.Default) { planner.tour(origin, kilometres, request.shape, stops) }
+            if (plan.waypoints == previous) break
+            previous = plan.waypoints
             val routed = routes.walking(plan.waypoints)
             tries += routed
             if (routed !is Outcome.Success) break
@@ -196,6 +214,7 @@ class RouteViewModel(
     private companion object {
         const val TOLERANCE = 0.10
         const val TOUR_ATTEMPTS = 4
+        const val TOP_PLACES = 5
         const val SLOW_MILLIS = 5_000L
         const val NEARBY_RINGS = 3
         const val PLACE_LIMIT = 200
