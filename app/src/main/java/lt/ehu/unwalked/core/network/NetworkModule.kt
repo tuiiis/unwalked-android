@@ -3,6 +3,7 @@ package lt.ehu.unwalked.core.network
 import java.util.concurrent.TimeUnit
 import kotlinx.serialization.json.Json
 import lt.ehu.unwalked.core.session.TokenStore
+import okhttp3.Dispatcher
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -17,6 +18,7 @@ object NetworkModule {
     }
 
     fun okHttp(tokens: TokenStore, verbose: Boolean): OkHttpClient = OkHttpClient.Builder()
+        .dispatcher(Dispatcher().apply { maxRequestsPerHost = MAX_REQUESTS_PER_HOST })
         .connectTimeout(10, TimeUnit.SECONDS)
         .readTimeout(20, TimeUnit.SECONDS)
         .addInterceptor(authInterceptor(tokens))
@@ -45,4 +47,6 @@ object NetworkModule {
             chain.proceed(request)
         }
     }
+
+    private const val MAX_REQUESTS_PER_HOST = 12
 }
