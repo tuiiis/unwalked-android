@@ -93,6 +93,7 @@ class DiscoverViewModel(
     private var popularLoaded = false
     private var visited: Set<Long> = emptySet()
     private var opened: Recommendation? = null
+    private var pickTab = false
     private var loading: Job? = null
     private val here = MutableStateFlow<HabitualPoint?>(null)
     private var loadedSince: Long? = null
@@ -140,7 +141,7 @@ class DiscoverViewModel(
     }
 
     private fun restart() {
-        tab.value = DiscoverTab.Closest
+        pickTab = true
         all.value = emptyList()
         closestItems.value = emptyList()
         popularItems.value = emptyList()
@@ -224,6 +225,10 @@ class DiscoverViewModel(
             val where = async { roughPosition() }
             val habits = habitual.habitual(from)
             visited = habits.visited
+            if (pickTab) {
+                pickTab = false
+                onTab(if (habits.visited.isEmpty()) DiscoverTab.Closest else DiscoverTab.NewForYou)
+            }
             loadClosest()
             if (habits.visited.isEmpty()) {
                 all.value = emptyList()

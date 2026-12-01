@@ -210,4 +210,17 @@ class DiscoverViewModelTest {
         assertEquals(listOf("opened", "accepted"), api.feedback.map { it.action })
         assertEquals(setOf("popular_place"), api.feedback.map { it.recommendationType }.toSet())
     }
+
+    @Test
+    fun newWalksOpenTheNewForYouTab() = runTest {
+        val history = FakeHabitualSource(emptyMap(), listOf(home))
+        val vm = viewModel(history, DiscoverTab.Closest)
+        vm.state.first { it.content is DiscoverContent.Ready }
+
+        history.visited = mapOf(homeCell to 4)
+        dataVersion.value++
+
+        val after = vm.state.first { it.tab == DiscoverTab.NewForYou && it.content is DiscoverContent.Ready }
+        assertEquals(listOf("Cat Cafe", "Bernardine Garden"), (after.content as DiscoverContent.Ready).items.map { it.place.name })
+    }
 }
