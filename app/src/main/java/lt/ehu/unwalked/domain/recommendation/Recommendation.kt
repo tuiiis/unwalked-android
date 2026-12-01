@@ -9,6 +9,21 @@ data class PlaceCandidate(
     val cell: Long,
 )
 
+data class Popularity(val rating: Double?, val reviews: Int, val ratingImageUrl: String?, val webUrl: String?)
+
+data class PopularPlace(
+    val locationId: String,
+    val name: String,
+    val category: String?,
+    val lat: Double,
+    val lon: Double,
+    val rating: Double?,
+    val reviews: Int,
+    val ratingImageUrl: String?,
+    val webUrl: String?,
+    val city: String?,
+)
+
 data class Recommendation(
     val place: PlaceCandidate,
     val categoryGroup: CategoryGroup,
@@ -17,15 +32,18 @@ data class Recommendation(
     val hook: Hook,
     val timesPassed: Int = 0,
     val novelty: Novelty = Novelty.Unknown,
+    val popularity: Popularity? = null,
 ) {
     val reason: String get() = when (hook) {
         Hook.Overlooked -> "You have walked past it $timesPassed times"
         Hook.OnYourWay -> "Right on a street you know"
         Hook.AroundTheCorner -> "A short turn off your usual route"
         Hook.JustBeyond -> "Just past where you usually turn"
+        Hook.Nearby -> "A $walkingMinutes min walk from you"
+        Hook.Popular -> popularity?.let { "Rated ${it.rating ?: "-"} of 5 on Tripadvisor · ${"%,d".format(java.util.Locale.US, it.reviews)} reviews" } ?: "Popular on Tripadvisor"
     }
     val badge: String get() = if (hook == Hook.Overlooked) "${hook.title} · passed $timesPassed times" else hook.title
-    val detour: String get() = "$walkingMinutes min off your route"
+    val detour: String get() = if (hook == Hook.Nearby || hook == Hook.Popular) "$walkingMinutes min walk" else "$walkingMinutes min off your route"
 }
 
 enum class Hook(val title: String) {
@@ -33,6 +51,8 @@ enum class Hook(val title: String) {
     OnYourWay("On your way"),
     AroundTheCorner("Around the corner"),
     JustBeyond("Just beyond"),
+    Nearby("Near you"),
+    Popular("Popular"),
 }
 
 enum class SortOrder(val label: String) {

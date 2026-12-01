@@ -7,10 +7,10 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [PointEntity::class, CellEntity::class, StayEntity::class, HiddenPlaceEntity::class, FeedbackOutboxEntity::class, PendingVisitEntity::class],
-    version = 2,
+    entities = [PointEntity::class, CellEntity::class, StayEntity::class, HiddenPlaceEntity::class, FeedbackOutboxEntity::class, PendingVisitEntity::class, GuessedVisitEntity::class],
+    version = 3,
     exportSchema = true,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)],
 )
 abstract class UnwalkedDatabase : RoomDatabase() {
     abstract fun tracks(): TrackDao

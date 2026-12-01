@@ -31,14 +31,21 @@ class PlacePhotos(
     private val cache = HashMap<Long, String?>()
     private val loading = HashMap<Long, Deferred<String?>>()
     private val mutex = Mutex()
+
+    suspend fun forget() {
+        mutex.withLock {
+            cache.clear()
+            loading.clear()
+        }
+        store?.edit()?.clear()?.apply()
+    }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val streetLevel: Boolean get() = token.isNotBlank()
 
     suspend fun thumbnail(id: Long, lat: Double, lon: Double, name: String): String? {
         mutex.withLock { if (cache.containsKey(id)) return cache[id] }
-        store?.getString(key(id), null)?.let { saved ->
-            val url = saved.ifEmpty { null }
+        store?.getString(key(id), null)?.takeIf { it.isNotEmpty() }?.let { url ->
             mutex.withLock { cache[id] = url }
             return url
         }
@@ -59,12 +66,13 @@ class PlacePhotos(
         }
         val url = answers.firstNotNullOfOrNull { it.getOrNull() }
         val sure = url != null || answers.all { it.isSuccess }
-        Timber.i("Photo for %d in %d ms, found %b, failed sources %d", id, System.currentTimeMillis() - started, url != null, answers.count { it.isFailure })
+        val failures = answers.mapIndexedNotNull { index, answer -> answer.exceptionOrNull()?.let { "${SOURCES[index]}: ${it.message}" } }
+        Timber.i("Photo for %d in %d ms, found %b, failed sources %d %s", id, System.currentTimeMillis() - started, url != null, failures.size, failures)
         mutex.withLock {
             loading.remove(id)
             if (sure) cache[id] = url
         }
-        if (sure) store?.edit()?.putString(key(id), url.orEmpty())?.apply()
+        if (url != null) store?.edit()?.putString(key(id), url)?.apply()
         return url
     }
 
@@ -128,7 +136,11 @@ class PlacePhotos(
     }
 
     private fun get(url: HttpUrl): String? =
-        client.newCall(Request.Builder().url(url).header("User-Agent", USER_AGENT).build()).execute().use { if (it.isSuccessful) it.body.string() else throw IOException("HTTP ${it.code}") }
+        client.newCall(Request.Builder().url(url).header("User-Agent", USER_AGENT).build()).execute().use { response ->
+            val body = if (response.isSuccessful) response.body.string() else throw IOException("HTTP ${response.code}")
+            if (body.trimStart().startsWith("{") && JSONObject(body).has("error")) throw IOException("API error")
+            body
+        }
 
     private fun mapillary(lat: Double, lon: Double): String? {
         val dLat = RADIUS_METERS / METRES_PER_LAT
@@ -141,7 +153,7 @@ class PlacePhotos(
             .build()
         client.newCall(Request.Builder().url(url).build()).execute().use { response ->
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-            val data = JSONObject(response.body.string()).optJSONArray("data") ?: return null
+            val data = JSONObject(response.body.string()).optJSONArray("data") ?: throw IOException("No data from Mapillary")
             val shots = (0 until data.length()).mapNotNull { i -> StreetShot.from(data.getJSONObject(i)) }
             val now = System.currentTimeMillis()
             return shots.minByOrNull { it.score(lat, lon, now) }?.url
@@ -150,6 +162,7 @@ class PlacePhotos(
 
     internal companion object {
         const val RADIUS_METERS = 120.0
+        val SOURCES = listOf("wikidata", "commons", "mapillary")
         const val WIKIDATA_RADIUS_KM = 0.08
         const val COMMONS_WIDTH = 320
         const val COMMONS_RADIUS_METRES = 60

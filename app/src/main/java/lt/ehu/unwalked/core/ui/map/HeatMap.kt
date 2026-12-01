@@ -93,6 +93,7 @@ fun HeatMap(
     revealPlaces: Boolean = false,
     coveredBottom: Float = 0f,
     initialCentre: LatLon = LatLon.VILNIUS,
+    startAt: LatLon? = null,
     walkedStreets: suspend (List<Streak>) -> List<GlowLine> = { emptyList() },
     showLoading: Boolean = true,
     places: List<MapPlace> = emptyList(),
@@ -213,6 +214,13 @@ fun HeatMap(
         revealed = false
         morph = rebuilt
         building = false
+    }
+
+    LaunchedEffect(style, startAt) {
+        val target = map ?: return@LaunchedEffect
+        if (style != null && startAt != null && !centred && cells.isEmpty() && route.isEmpty() && marker == null) {
+            target.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(startAt.lat, startAt.lon), START_ZOOM))
+        }
     }
 
     LaunchedEffect(style, cells) {
@@ -534,6 +542,7 @@ private const val REVEAL_MILLIS = 450L
 private const val SWAP_MILLIS = 200L
 private const val MORPH_QUANTUM = 0.05
 private const val SUMMARY_SHIFT = 0.2f
+private const val START_ZOOM = 13.2
 private const val SUMMARY_ZOOM = 13.6
 private const val LANDING_ZOOM_OUT = 1.4
 private const val LANDING_MILLIS = 1_100

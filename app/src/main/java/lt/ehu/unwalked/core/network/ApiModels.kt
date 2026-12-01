@@ -28,12 +28,27 @@ data class PlaceDto(
 data class PlacesByCellsRequest(val cells: List<String>, val category: String? = null, val limit: Int? = null)
 
 @Serializable
+data class PopularPlaceDto(
+    val locationId: String,
+    val name: String,
+    val category: String? = null,
+    val lat: Double,
+    val lon: Double,
+    val rating: Double? = null,
+    val reviews: Int = 0,
+    val ratingImageUrl: String? = null,
+    val webUrl: String? = null,
+    val city: String? = null,
+)
+
+@Serializable
 data class FeedbackRequest(
     val eventId: String,
     val recommendationType: String,
     val action: String,
     val category: String? = null,
     val novelty: NoveltyRequest? = null,
+    val rating: Int? = null,
 )
 
 @Serializable

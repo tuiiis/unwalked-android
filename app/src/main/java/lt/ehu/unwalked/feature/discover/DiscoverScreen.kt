@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -49,7 +50,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.Snackbar
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -72,6 +75,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -92,6 +96,7 @@ import lt.ehu.unwalked.core.ui.components.readableWidth
 import lt.ehu.unwalked.core.ui.theme.Palette
 import lt.ehu.unwalked.domain.recommendation.CategoryGroup
 import lt.ehu.unwalked.domain.recommendation.CategoryNames
+import lt.ehu.unwalked.domain.recommendation.Popularity
 import lt.ehu.unwalked.domain.recommendation.Recommendation
 import lt.ehu.unwalked.domain.recommendation.RecommendationEngine
 import lt.ehu.unwalked.domain.recommendation.SortOrder
@@ -99,6 +104,7 @@ import lt.ehu.unwalked.domain.recommendation.SortOrder
 data class DiscoverActions(
     val onBack: () -> Unit = {},
     val onQuery: (String) -> Unit = {},
+    val onTab: (DiscoverTab) -> Unit = {},
     val onGroup: (CategoryGroup) -> Unit = {},
     val onOrder: (SortOrder) -> Unit = {},
     val onNotNow: (Recommendation) -> Unit = {},
@@ -117,22 +123,13 @@ data class DiscoverActions(
 fun DiscoverScreen(state: DiscoverUiState, actions: DiscoverActions, focusSearch: Boolean = false) {
     val focus = remember { FocusRequester() }
     var showMap by rememberSaveable { mutableStateOf(false) }
-    var filtersOpen by remember { mutableStateOf(false) }
     LaunchedEffect(focusSearch) { if (focusSearch) runCatching { focus.requestFocus() } }
     Box(Modifier.fillMaxSize().background(Palette.Background)) {
         Column(Modifier.fillMaxSize().then(if (showMap) Modifier else Modifier.readableWidth()).statusBarsPadding()) {
             Row(Modifier.padding(start = 4.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = actions.onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
                 SearchField(state.query, actions.onQuery, Modifier.weight(1f).focusRequester(focus).testTag("query"))
-                Box {
-                    val filtered = state.group != CategoryGroup.All || state.order != SortOrder.BestMatch
-                    IconButton(onClick = { filtersOpen = true }, modifier = Modifier.testTag("filters")) {
-                        BadgedBox(badge = { if (filtered) Badge(containerColor = Palette.Accent) }) {
-                            Icon(Icons.Outlined.Tune, contentDescription = "Filters", tint = if (filtered) Palette.Accent else Palette.Foreground)
-                        }
-                    }
-                    FiltersMenu(filtersOpen, state, actions) { filtersOpen = false }
-                }
+                PlaceFilters(state.group, state.order, actions.onGroup, actions.onOrder)
                 IconButton(onClick = { showMap = !showMap }, modifier = Modifier.testTag("toggleMap")) {
                     Icon(
                         if (showMap) Icons.AutoMirrored.Outlined.ViewList else Icons.Outlined.Map,
@@ -141,6 +138,7 @@ fun DiscoverScreen(state: DiscoverUiState, actions: DiscoverActions, focusSearch
                     )
                 }
             }
+            DiscoverTabs(state, actions.onTab)
             val ready = state.content as? DiscoverContent.Ready
             val waiting = state.content == DiscoverContent.Loading || state.content == DiscoverContent.LoadingArea
             if (showMap && (ready != null || waiting)) {
@@ -199,9 +197,11 @@ private fun Content(state: DiscoverUiState, actions: DiscoverActions, modifier: 
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (state.loadingMore) LinearProgressIndicator(Modifier.fillMaxWidth().testTag("loadingMore"), color = Palette.Accent, trackColor = Palette.PanelHigh)
                     Text(
-                        when (content.items.size) {
-                            0 -> "No matches"
-                            1 -> "1 new place near where you walk"
+                        when {
+                            content.items.isEmpty() -> "No matches"
+                            state.tab == DiscoverTab.Popular -> "Most reviewed on Tripadvisor"
+                            state.tab == DiscoverTab.Closest -> if (content.items.size == 1) "1 place within 1.5 km" else "${content.items.size} places within 1.5 km"
+                            content.items.size == 1 -> "1 new place near where you walk"
                             else -> "${content.items.size} new places near where you walk"
                         },
                         style = MaterialTheme.typography.titleSmall,
@@ -214,6 +214,10 @@ private fun Content(state: DiscoverUiState, actions: DiscoverActions, modifier: 
                 item {
                     when {
                         content.total > 0 -> MessageState(Icons.Outlined.SearchOff, "Nothing matches", "Try another word or category.")
+
+                        state.tab == DiscoverTab.Closest -> MessageState(Icons.Outlined.SearchOff, "Nothing new within 1.5 km", "You have been to every place we know around you.")
+
+                        state.tab == DiscoverTab.Popular -> MessageState(Icons.Outlined.SearchOff, "No popular places here", "Tripadvisor has no reviewed attractions near you.")
 
                         content.radiusMetres < RecommendationEngine.WIDER_METRES -> MessageState(
                             Icons.Outlined.SearchOff,
@@ -229,7 +233,7 @@ private fun Content(state: DiscoverUiState, actions: DiscoverActions, modifier: 
             items(content.items, key = { it.place.id }) { item -> PlaceCard(item, actions, Modifier.animateItem()) }
             item {
                 Text(
-                    "Places: Overture Maps Foundation, CDLA Permissive 2.0" + if (actions.photoCredit) "\nPhotos: Wikimedia Commons and Mapillary contributors, CC BY-SA" else "",
+                    (if (state.tab == DiscoverTab.Popular) "Places and ratings: Tripadvisor\n" else "Places: Overture Maps Foundation, CDLA Permissive 2.0\n").trimEnd() + if (actions.photoCredit) "\nPhotos: Wikimedia Commons and Mapillary contributors, CC BY-SA" else "",
                     style = MaterialTheme.typography.labelSmall,
                     color = Palette.Muted,
                     modifier = Modifier.padding(top = 8.dp),
@@ -261,17 +265,70 @@ private fun PlaceCard(item: Recommendation, actions: DiscoverActions, modifier: 
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+            item.popularity?.let { Rating(it) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
-                    Text(
-                        item.badge,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Palette.Warning,
-                        modifier = Modifier.background(Palette.WarningBackground, CircleShape).padding(horizontal = 10.dp, vertical = 3.dp),
-                    )
+                    if (item.popularity == null) {
+                        Text(
+                            item.badge,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Palette.Warning,
+                            modifier = Modifier.background(Palette.WarningBackground, CircleShape).padding(horizontal = 10.dp, vertical = 3.dp),
+                        )
+                    }
                 }
                 TextButton(onClick = { actions.onNotNow(item) }, contentPadding = PaddingValues(horizontal = 8.dp)) { Text("Not now", color = Palette.Muted) }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DiscoverTabs(state: DiscoverUiState, onTab: (DiscoverTab) -> Unit) {
+    SecondaryScrollableTabRow(
+        selectedTabIndex = state.tabs.indexOf(state.tab).coerceAtLeast(0),
+        edgePadding = 16.dp,
+        containerColor = Palette.Background,
+        contentColor = Palette.Accent,
+        divider = { HorizontalDivider(color = Palette.Line) },
+        modifier = Modifier.padding(top = 4.dp).testTag("tabs"),
+    ) {
+        state.tabs.forEach { tab ->
+            Tab(
+                selected = tab == state.tab,
+                onClick = { onTab(tab) },
+                selectedContentColor = Palette.Accent,
+                unselectedContentColor = Palette.Muted,
+                text = {
+                    Text(
+                        when (tab) {
+                            DiscoverTab.Closest -> "Closest"
+                            DiscoverTab.Popular -> state.city?.let { "Popular in $it" } ?: "Popular"
+                            DiscoverTab.NewForYou -> "New for you"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                },
+                modifier = Modifier.testTag("tab-${tab.name}"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun Rating(popularity: Popularity) {
+    val uri = LocalUriHandler.current
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        popularity.ratingImageUrl?.let { AsyncImage(it, contentDescription = "Rated ${popularity.rating} of 5", modifier = Modifier.height(16.dp).width(84.dp)) }
+        Text("${"%,d".format(java.util.Locale.US, popularity.reviews)} reviews", style = MaterialTheme.typography.bodySmall, color = Palette.Muted)
+        popularity.webUrl?.let { link ->
+            Text(
+                "Tripadvisor",
+                style = MaterialTheme.typography.labelMedium,
+                color = Palette.Accent,
+                modifier = Modifier.clickable(onClickLabel = "Open on Tripadvisor") { runCatching { uri.openUri(link) } }.padding(vertical = 4.dp),
+            )
         }
     }
 }
@@ -298,21 +355,30 @@ private fun LoadingList(modifier: Modifier) {
 }
 
 @Composable
-private fun FiltersMenu(open: Boolean, state: DiscoverUiState, actions: DiscoverActions, onDismiss: () -> Unit) {
-    DropdownMenu(expanded = open, onDismissRequest = onDismiss, containerColor = Palette.Panel) {
-        MenuSection("Show")
-        (CategoryGroup.entries - CategoryGroup.Other).forEach { group ->
-            MenuChoice(group.label, group == state.group) {
-                actions.onGroup(group)
-                onDismiss()
+fun PlaceFilters(group: CategoryGroup, order: SortOrder, onGroup: (CategoryGroup) -> Unit, onOrder: (SortOrder) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val filtered = group != CategoryGroup.All || order != SortOrder.BestMatch
+    Box {
+        IconButton(onClick = { open = true }, modifier = Modifier.testTag("filters")) {
+            BadgedBox(badge = { if (filtered) Badge(containerColor = Palette.Accent) }) {
+                Icon(Icons.Outlined.Tune, contentDescription = "Filters", tint = if (filtered) Palette.Accent else Palette.Foreground)
             }
         }
-        HorizontalDivider(color = Palette.Line)
-        MenuSection("Sort by")
-        SortOrder.entries.forEach { order ->
-            MenuChoice(order.label, order == state.order) {
-                actions.onOrder(order)
-                onDismiss()
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Palette.Panel) {
+            MenuSection("Show")
+            (CategoryGroup.entries - CategoryGroup.Other).forEach { choice ->
+                MenuChoice(choice.label, choice == group) {
+                    onGroup(choice)
+                    open = false
+                }
+            }
+            HorizontalDivider(color = Palette.Line)
+            MenuSection("Sort by")
+            SortOrder.entries.forEach { choice ->
+                MenuChoice(choice.label, choice == order) {
+                    onOrder(choice)
+                    open = false
+                }
             }
         }
     }

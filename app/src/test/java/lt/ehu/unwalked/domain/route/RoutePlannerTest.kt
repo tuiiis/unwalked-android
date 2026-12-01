@@ -40,6 +40,36 @@ class RoutePlannerTest {
         assertEquals(0.5, planner.score(plan, { it.lon > start.lon }), 0.1)
     }
 
+    private val scattered = (0 until 36).map { i -> RoutePlanner.destination(start, i * 47.0, 150.0 + (i * 137 % 900)) }
+    private fun length(plan: RoutePlan) = plan.waypoints.zipWithNext().sumOf { (a, b) -> distance(a, b) }
+    private fun reached(plan: RoutePlan) = scattered.count { place ->
+        plan.waypoints.zipWithNext().any { (a, b) -> (0..20).any { t -> distance(place, LatLon(a.lat + (b.lat - a.lat) * t / 20, a.lon + (b.lon - a.lon) * t / 20)) < 120 } }
+    }
+
+    @Test
+    fun tourReachesMorePlacesThanTheBestBearing() {
+        val tour = planner.tour(start, 4.0, RouteShape.Loop, scattered)
+        val best = planner.candidates(start, 4.0, RouteShape.Loop).maxBy { plan -> planner.score(plan, { p -> scattered.any { distance(it, p) < 120 } }) }
+
+        assert(reached(tour) > reached(best)) { "tour ${reached(tour)}, bearing ${reached(best)}" }
+    }
+
+    @Test
+    fun tourLoopStaysWithinTheLengthAndReturnsHome() {
+        val tour = planner.tour(start, 4.0, RouteShape.Loop, scattered)
+
+        assertEquals(start, tour.waypoints.first())
+        assertEquals(start, tour.waypoints.last())
+        assert(length(tour) <= 4000.0) { "length ${length(tour)}" }
+    }
+
+    @Test
+    fun tourKeepsTheStopLimit() {
+        val tour = planner.tour(start, 40.0, RouteShape.OneWay, scattered, maxStops = 5)
+
+        assertEquals(6, tour.waypoints.size)
+    }
+
     @Test
     fun eightBearingsByDefault() {
         assertEquals(8, planner.candidates(start, 3.0, RouteShape.Loop).map { it.bearingDegrees }.distinct().size)

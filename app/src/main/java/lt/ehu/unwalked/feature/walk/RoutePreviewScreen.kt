@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.HourglassEmpty
 import androidx.compose.material.icons.outlined.WrongLocation
@@ -31,6 +32,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberBottomSheetScaffoldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -44,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -64,6 +67,7 @@ import lt.ehu.unwalked.core.ui.theme.Palette
 import lt.ehu.unwalked.domain.recommendation.CategoryGroup
 import lt.ehu.unwalked.domain.recommendation.CategoryNames
 import lt.ehu.unwalked.domain.recommendation.PlaceCandidate
+import lt.ehu.unwalked.domain.route.GoogleMapsLink
 import lt.ehu.unwalked.domain.route.WalkRoute
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -189,6 +193,7 @@ private fun Summary(state: RouteUiState, onChange: () -> Unit, onStart: (WalkRou
                 SecondaryButton("Change", onChange, Modifier.weight(1f))
                 PrimaryButton("Start walk", { onStart(state.route) }, Modifier.weight(1f))
             }
+            OpenInGoogleMaps(state.route)
         }
 
         is RouteUiState.Closest -> {
@@ -199,7 +204,18 @@ private fun Summary(state: RouteUiState, onChange: () -> Unit, onStart: (WalkRou
                 SecondaryButton("Change", onChange, Modifier.weight(1f))
                 PrimaryButton("Use $length", onAccept, Modifier.weight(1f))
             }
+            OpenInGoogleMaps(state.route)
         }
+    }
+}
+
+@Composable
+private fun OpenInGoogleMaps(route: WalkRoute) {
+    val link = GoogleMapsLink.of(route) ?: return
+    val uri = LocalUriHandler.current
+    TextButton(onClick = { runCatching { uri.openUri(link) } }, modifier = Modifier.fillMaxWidth().testTag("openInGoogleMaps")) {
+        Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp), tint = Palette.Accent)
+        Text("Open in Google Maps", color = Palette.Accent, modifier = Modifier.padding(start = 8.dp))
     }
 }
 

@@ -36,7 +36,10 @@ class LocationService : LifecycleService() {
     private val callback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
             val fixes = result.locations.map { Fix(it.time, it.latitude, it.longitude, it.accuracy) }
-            lifecycleScope.launch { fixes.forEach { pipeline.accept(it) } }
+            lifecycleScope.launch {
+                fixes.forEach { pipeline.accept(it) }
+                checkVisits()
+            }
         }
     }
 
@@ -58,6 +61,16 @@ class LocationService : LifecycleService() {
         }
         requestUpdates()
         return START_STICKY
+    }
+
+    private var lastVisitCheck = 0L
+
+    private suspend fun checkVisits() {
+        val now = System.currentTimeMillis()
+        if (now - lastVisitCheck < VISIT_CHECK_MILLIS) return
+        lastVisitCheck = now
+        val container = (application as UnwalkedApplication).container
+        runCatching { container.feedback.checkVisits(container.history.stays()) }
     }
 
     @SuppressLint("MissingPermission")
@@ -94,6 +107,7 @@ class LocationService : LifecycleService() {
         private const val CHANNEL_ID = "recording"
         private const val NOTIFICATION_ID = 1
         private const val INTERVAL_MILLIS = 15_000L
+        private const val VISIT_CHECK_MILLIS = 10 * 60_000L
 
         fun start(context: Context) {
             runCatching { ContextCompat.startForegroundService(context, Intent(context, LocationService::class.java)) }

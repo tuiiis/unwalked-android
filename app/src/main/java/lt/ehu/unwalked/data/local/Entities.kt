@@ -51,6 +51,7 @@ data class FeedbackOutboxEntity(
     val noveltyArea: String? = null,
     val noveltyRecency: String? = null,
     val noveltyCategory: String? = null,
+    val rating: Int? = null,
 )
 
 @Entity(tableName = "pending_visit")
@@ -65,4 +66,20 @@ data class PendingVisitEntity(
     val noveltyArea: String?,
     val noveltyRecency: String?,
     val noveltyCategory: String?,
+    val name: String? = null,
+)
+
+@Entity(tableName = "guessed_visit")
+data class GuessedVisitEntity(
+    @PrimaryKey val placeId: Long,
+    val name: String,
+    val recommendationType: String,
+    val category: String?,
+    val visitedAt: Long,
+    val noveltyDistance: String?,
+    val noveltyArea: String?,
+    val noveltyRecency: String?,
+    val noveltyCategory: String?,
+    val answer: String? = null,
+    val rating: Int? = null,
 )

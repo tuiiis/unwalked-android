@@ -58,7 +58,7 @@ class HistoryRepository(
     }
 
     override suspend fun habitual(since: Long): Habits = withContext(Dispatchers.Default) {
-        val cells = dao.cellsNow(Cells.RESOLUTION)
+        val cells = dao.cellsNow(Cells.RESOLUTION).filter { it.lastSeen >= since }
         val walks = streaks(since)
         val usual = UsualCells.from(walks, cellOf = { lat, lon -> h3.latLngToCell(lat, lon, Cells.RESOLUTION) })
             .ifEmpty { cells.associate { it.h3 to it.passes } }

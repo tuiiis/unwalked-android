@@ -172,4 +172,20 @@ class WalkedStreetsTest {
     }
 
     private fun varint(value: Int) = varint(value.toLong())
+
+    @Test
+    fun forgettingRemovesTheStoredStreets() = runTest {
+        val directory = kotlin.io.path.createTempDirectory("walked").toFile()
+        java.io.File(directory, "network-old.bin").writeText("lines")
+        val streets = WalkedStreets(
+            object : TileSource {
+                override suspend fun tile(key: TileKey): ByteArray? = null
+            },
+            directory,
+        )
+
+        streets.forget()
+
+        assertEquals(0, directory.listFiles()!!.size)
+    }
 }

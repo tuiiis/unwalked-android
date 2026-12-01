@@ -27,7 +27,7 @@ import timber.log.Timber
 
 enum class LongTask(val title: String, val body: String, val cancelled: String, val failed: String) {
     Timeline("Importing Google Timeline", "This can take a minute. Keep the app open.", "Import cancelled. Nothing was added.", "Could not read this file. Choose the Timeline.json exported from Android settings."),
-    Sample("Generating sample walks", "Building walks on real streets around your last location. This takes about a minute. Keep the app open.", "Generation cancelled. Nothing was added.", "Could not build sample walks. Check the internet connection and try again."),
+    Sample("Generating sample walks", "Building walks on real streets around you. This takes about a minute. Keep the app open.", "Generation cancelled. Nothing was added.", "Could not build sample walks. Check the internet connection and try again."),
 }
 
 data class PrivacyUiState(
@@ -46,7 +46,9 @@ class PrivacyViewModel(
     private val errors: ErrorReporter,
     private val stopRecording: () -> Unit,
     private val sample: SampleWalks,
-    private val forgetAreas: () -> Unit = {},
+    private val forgetAreas: suspend () -> Unit = {},
+    private val changed: () -> Unit = {},
+    private val startingPoint: suspend () -> LatLon? = { null },
     private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
     private val busy = MutableStateFlow(false)
@@ -79,6 +81,7 @@ class PrivacyViewModel(
         history.deleteAll()
         outbox.clear()
         forgetAreas()
+        changed()
     }
 
     fun importGoogleTimeline(input: InputStream) = run(LongTask.Timeline, { added ->
@@ -86,9 +89,9 @@ class PrivacyViewModel(
     }) { history.importGoogleTimeline(input) }
 
     fun loadSample() = run(LongTask.Sample, { added ->
-        if (added == 0) "Could not build sample walks. Check the internet connection and try again." else "Added half a year of sample walks near your last location."
+        if (added == 0) "Could not build sample walks. Check the internet connection and try again." else "Added half a year of sample walks around you."
     }) {
-        val home = history.lastKnownPosition()?.let { LatLon(it.lat, it.lon) } ?: LatLon.VILNIUS
+        val home = history.lastKnownPosition()?.let { LatLon(it.lat, it.lon) } ?: startingPoint() ?: LatLon.VILNIUS
         history.importSample(sample.generate(home, now()))
     }
 
@@ -105,6 +108,7 @@ class PrivacyViewModel(
             val started = now()
             try {
                 val added = block()
+                if (added > 0) changed()
                 Timber.i("%s finished in %d ms, %d points added", kind, now() - started, added)
                 errors.info(done(added))
             } catch (cancelled: CancellationException) {

@@ -5,7 +5,9 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -17,7 +19,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
 import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -33,10 +38,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -48,6 +57,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import java.time.ZoneId
 import kotlin.reflect.KClass
+import kotlinx.coroutines.launch
 import lt.ehu.unwalked.AppContainer
 import lt.ehu.unwalked.core.ui.components.isLandscape
 import lt.ehu.unwalked.core.ui.map.HeatMap
@@ -57,8 +67,11 @@ import lt.ehu.unwalked.core.ui.motion.Motion
 import lt.ehu.unwalked.core.ui.theme.Palette
 import lt.ehu.unwalked.data.history.Cells
 import lt.ehu.unwalked.data.history.SampleWalks
+import lt.ehu.unwalked.data.local.GuessedVisitEntity
 import lt.ehu.unwalked.domain.recommendation.CandidateCells
 import lt.ehu.unwalked.domain.recommendation.CategoryGroup
+import lt.ehu.unwalked.domain.recommendation.HabitualPoint
+import lt.ehu.unwalked.domain.recommendation.Recommendation
 import lt.ehu.unwalked.domain.recommendation.RecommendationEngine
 import lt.ehu.unwalked.domain.route.LatLon
 import lt.ehu.unwalked.domain.route.RoutePlanner
@@ -70,8 +83,10 @@ import lt.ehu.unwalked.feature.auth.AuthMode
 import lt.ehu.unwalked.feature.auth.AuthScreen
 import lt.ehu.unwalked.feature.auth.AuthViewModel
 import lt.ehu.unwalked.feature.discover.DiscoverActions
+import lt.ehu.unwalked.feature.discover.DiscoverContent
 import lt.ehu.unwalked.feature.discover.DiscoverScreen
 import lt.ehu.unwalked.feature.discover.DiscoverViewModel
+import lt.ehu.unwalked.feature.discover.PlaceFilters
 import lt.ehu.unwalked.feature.discover.PlacePreviewScreen
 import lt.ehu.unwalked.feature.interests.InterestsScreen
 import lt.ehu.unwalked.feature.map.MapActions
@@ -82,6 +97,8 @@ import lt.ehu.unwalked.feature.privacy.PrivacyScreen
 import lt.ehu.unwalked.feature.privacy.PrivacyViewModel
 import lt.ehu.unwalked.feature.stats.StatsScreen
 import lt.ehu.unwalked.feature.stats.StatsViewModel
+import lt.ehu.unwalked.feature.study.StudyScreen
+import lt.ehu.unwalked.feature.study.VisitQuestion
 import lt.ehu.unwalked.feature.walk.RoutePreviewScreen
 import lt.ehu.unwalked.feature.walk.RouteRequest
 import lt.ehu.unwalked.feature.walk.RouteViewModel
@@ -91,6 +108,7 @@ import lt.ehu.unwalked.feature.walk.WalkViewModel
 import lt.ehu.unwalked.tracking.CurrentPosition
 import lt.ehu.unwalked.tracking.LocationService
 import lt.ehu.unwalked.tracking.Permissions
+import lt.ehu.unwalked.tracking.StartingPoint
 
 @Composable
 fun UnwalkedApp(container: AppContainer) {
@@ -150,6 +168,7 @@ private fun MainFlow(container: AppContainer) {
     val destination = entry?.destination
     val calculator = remember { StatsCalculator(childrenPerArea = 343, gazetteer = { container.gazetteer }) }
     val start = remember { if (container.preferences.interestsAsked) MapHome else Interests }
+    val discover = rememberDiscover(container)
 
     val showTabs = destination?.hasRoute(Interests::class) != true
     val landscape = isLandscape()
@@ -201,7 +220,7 @@ private fun MainFlow(container: AppContainer) {
                 popEnterTransition = Motion.popEnter,
                 popExitTransition = Motion.popExit,
             ) {
-                composable<MapHome> { MapRoute(container, nav, calculator) }
+                composable<MapHome> { MapRoute(container, nav, calculator, discover) }
                 composable<Interests> {
                     val interests by container.preferences.interests.collectAsStateWithLifecycle()
                     val done = {
@@ -241,8 +260,9 @@ private fun MainFlow(container: AppContainer) {
                     val args = backStack.toRoute<RoutePreview>()
                     val destination = if (args.toLat.isNaN()) null else LatLon(args.toLat, args.toLon)
                     val request = RouteRequest(args.kilometres, RouteShape.valueOf(args.shape), RoutePreference.valueOf(args.preference), destination)
+                    val appContext = LocalContext.current.applicationContext
                     val vm = rememberViewModel {
-                        RouteViewModel(request, container.history, container.history::lastKnownPosition, container.routes, container.places, RoutePlanner(), container.h3, container.errors)
+                        RouteViewModel(request, container.history, { CurrentPosition(appContext, container.history::lastKnownPosition).get() ?: StartingPoint(appContext).country()?.let { HabitualPoint(it.lat, it.lon) } }, container.routes, container.places, RoutePlanner(), container.h3, container.errors)
                     }
                     val state by vm.state.collectAsStateWithLifecycle()
                     val cells by container.history.cells.collectAsStateWithLifecycle(emptyList())
@@ -280,44 +300,25 @@ private fun MainFlow(container: AppContainer) {
                 }
                 composable<Discover> { backStack ->
                     val args = backStack.toRoute<Discover>()
-                    val appContext = LocalContext.current.applicationContext
                     val cells by container.history.cells.collectAsStateWithLifecycle(emptyList())
                     val streaks by container.shownStreaks.collectAsStateWithLifecycle()
-                    val vm = rememberViewModel {
-                        DiscoverViewModel(
-                            container.history,
-                            container.places,
-                            container.database.hiddenPlaces(),
-                            container.feedback,
-                            CandidateCells(container.h3, Cells.NEAR_QUERY_RESOLUTION),
-                            RecommendationEngine(),
-                            container.errors,
-                            since = { container.shownSince.value },
-                            novelty = container.history,
-                            checkVisits = { container.feedback.checkVisits(container.history.stays()) },
-                            position = CurrentPosition(appContext, container.history::lastKnownPosition)::get,
-                            roughPosition = CurrentPosition(appContext, container.history::lastKnownPosition)::quick,
-                            interests = container.preferences.interests,
-                        )
-                    }
+                    val vm = discover
                     val state by vm.state.collectAsStateWithLifecycle()
                     DiscoverScreen(
                         state,
                         DiscoverActions(
                             onBack = { nav.popBackStack() },
                             onQuery = vm::onQuery,
+                            onTab = vm::onTab,
                             onGroup = vm::onGroup,
                             onOrder = vm::onOrder,
                             onNotNow = vm::notNow,
-                            onOpen = { item ->
-                                vm.go(item)
-                                nav.navigate(PlacePreview(item.place.id, item.place.name, item.place.category, item.reason, item.place.lat, item.place.lon))
-                            },
+                            onOpen = { item -> nav.openPlace(vm, item) },
                             photo = { item -> container.photos.thumbnail(item.place.id, item.place.lat, item.place.lon, item.place.name) },
                             photoCredit = true,
                             onUndo = vm::undoHide,
                             onUndoTimeout = vm::dismissUndo,
-                            onRetry = vm::load,
+                            onRetry = vm::retry,
                             onWiden = vm::widen,
                             onOpenMap = { nav.popBackStack() },
                             map = { modifier, items, onSelect ->
@@ -348,7 +349,10 @@ private fun MainFlow(container: AppContainer) {
                         reason = args.reason,
                         photo = { container.photos.thumbnail(args.id, args.lat, args.lon, args.name) },
                         onBack = { nav.popBackStack() },
-                        onRoute = { nav.navigate(RoutePreview(0.0, RouteShape.OneWay.name, RoutePreference.Places.name, args.lat, args.lon)) },
+                        onRoute = {
+                            discover.routed()
+                            nav.navigate(RoutePreview(0.0, RouteShape.OneWay.name, RoutePreference.Places.name, args.lat, args.lon))
+                        },
                     ) { modifier ->
                         HeatMap(
                             container.h3,
@@ -361,14 +365,23 @@ private fun MainFlow(container: AppContainer) {
                         )
                     }
                 }
+                composable<HelpStudy> {
+                    val visits by container.feedback.guessedVisits.collectAsStateWithLifecycle(emptyList())
+                    StudyScreen(
+                        visits,
+                        onBack = { nav.popBackStack() },
+                        onAnswer = { id, wasThere, rating -> container.background.launch { container.feedback.answer(id, wasThere, rating) } },
+                    )
+                }
                 composable<Privacy> {
                     val context = LocalContext.current
                     val interests by container.preferences.interests.collectAsStateWithLifecycle()
                     val theme by container.preferences.theme.collectAsStateWithLifecycle()
                     val vm = rememberViewModel {
-                        PrivacyViewModel(container.preferences, container.history, container.auth, container.database.feedbackOutbox(), container.errors, { LocationService.stop(context) }, SampleWalks(container.routes), container.knownAreas::clear)
+                        PrivacyViewModel(container.preferences, container.history, container.auth, container.database.feedbackOutbox(), container.errors, { LocationService.stop(context) }, SampleWalks(container.routes), container::forgetDerived, { container.dataVersion.value++ }, StartingPoint(context.applicationContext)::guess)
                     }
                     val state by vm.state.collectAsStateWithLifecycle()
+                    val guessed by container.feedback.guessedVisits.collectAsStateWithLifecycle(emptyList())
                     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
                         uri?.let { target -> context.contentResolver.openOutputStream(target)?.let(vm::export) }
                     }
@@ -390,6 +403,8 @@ private fun MainFlow(container: AppContainer) {
                             onSample = vm::loadSample,
                             onSignOut = vm::signOut,
                             onInterests = { nav.navigate(Interests) },
+                            onStudy = { nav.navigate(HelpStudy) },
+                            unanswered = guessed.count { it.answer == null },
                             theme = theme,
                             onTheme = container.preferences::setTheme,
                             interests = interests.joinToString { it.label },
@@ -402,13 +417,20 @@ private fun MainFlow(container: AppContainer) {
 }
 
 @Composable
-private fun MapRoute(container: AppContainer, nav: NavHostController, calculator: StatsCalculator) {
+private fun MapRoute(container: AppContainer, nav: NavHostController, calculator: StatsCalculator, discover: DiscoverViewModel) {
     val context = LocalContext.current
     val vm = rememberViewModel {
         MapViewModel(container.history, container.preferences, container.activeWalk, { SystemState.batterySaver(context) }, calculator, container.routes, container.errors)
     }
     val state by vm.state.collectAsStateWithLifecycle()
+    val suggestions by discover.state.collectAsStateWithLifecycle()
+    val asking by container.askVisit.collectAsStateWithLifecycle()
     val recording by container.preferences.recording.collectAsStateWithLifecycle()
+    val startAt by produceState<LatLon?>(null, state.loading, state.hasHistory, recording) {
+        if (!state.loading && !state.hasHistory) value = StartingPoint(context.applicationContext).guess()
+    }
+    asking?.let { id -> AskVisit(container, id) }
+    val suggested = (suggestions.content as? DiscoverContent.Ready)?.items.orEmpty()
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         if (Permissions.hasLocation(context)) {
             vm.startRecording()
@@ -441,6 +463,7 @@ private fun MapRoute(container: AppContainer, nav: NavHostController, calculator
             onLater = vm::snoozeReminder,
             onEndWalk = vm::endWalk,
         ),
+        filters = { PlaceFilters(suggestions.group, suggestions.order, discover::onGroup, discover::onOrder) },
     ) { modifier ->
         HeatMap(
             container.h3,
@@ -452,8 +475,41 @@ private fun MapRoute(container: AppContainer, nav: NavHostController, calculator
             fitToRoute = state.walk != null,
             coveredBottom = if (isLandscape()) 0f else 0.3f,
             walkedStreets = container.walkedStreets::lines,
+            places = if (state.walk == null) suggested.map { MapPlace(it.place.id, it.place.lat, it.place.lon, it.categoryGroup) } else emptyList(),
+            revealPlaces = true,
+            startAt = startAt,
+            onPlaceClick = { id -> suggested.firstOrNull { it.place.id == id }?.let { nav.openPlace(discover, it) } },
         )
     }
+}
+
+@Composable
+private fun rememberDiscover(container: AppContainer): DiscoverViewModel {
+    val appContext = LocalContext.current.applicationContext
+    return rememberViewModel {
+        DiscoverViewModel(
+            container.history,
+            container.places,
+            container.database.hiddenPlaces(),
+            container.feedback,
+            CandidateCells(container.h3, Cells.NEAR_QUERY_RESOLUTION),
+            RecommendationEngine(),
+            container.errors,
+            since = { container.shownSince.value },
+            novelty = container.history,
+            checkVisits = { container.feedback.checkVisits(container.history.stays()) },
+            position = CurrentPosition(appContext, container.history::lastKnownPosition)::get,
+            roughPosition = CurrentPosition(appContext, container.history::lastKnownPosition)::quick,
+            interests = container.preferences.interests,
+            sinceChanges = container.shownSince,
+            dataChanges = container.dataVersion,
+        )
+    }
+}
+
+private fun NavHostController.openPlace(discover: DiscoverViewModel, item: Recommendation) {
+    discover.go(item)
+    navigate(PlacePreview(item.place.id, item.place.name, item.place.category, item.reason, item.place.lat, item.place.lon))
 }
 
 private fun NavHostController.switchTab(route: Any) {
@@ -464,3 +520,25 @@ private fun NavHostController.switchTab(route: Any) {
 }
 
 private const val ROUTE_SHEET_SHARE = 0.35f
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AskVisit(container: AppContainer, placeId: Long) {
+    val visit by produceState<GuessedVisitEntity?>(null, placeId) { value = container.feedback.guessedVisit(placeId) }
+    val done = { container.askVisit.value = null }
+    val shown = visit ?: return
+    if (shown.answer != null) {
+        LaunchedEffect(placeId) { done() }
+        return
+    }
+    ModalBottomSheet(onDismissRequest = done, containerColor = Palette.Panel) {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 24.dp).testTag("askVisit"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(shown.name, style = MaterialTheme.typography.titleLarge)
+            VisitQuestion { wasThere, rating ->
+                container.background.launch { container.feedback.answer(placeId, wasThere, rating) }
+                done()
+            }
+            Text("All answers: Profile, then Help my study", style = MaterialTheme.typography.labelMedium, color = Palette.Muted)
+        }
+    }
+}

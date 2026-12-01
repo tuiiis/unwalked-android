@@ -65,6 +65,8 @@ data class PrivacyActions(
     val onSample: () -> Unit = {},
     val onSignOut: () -> Unit = {},
     val onInterests: () -> Unit = {},
+    val onStudy: () -> Unit = {},
+    val unanswered: Int = 0,
     val interests: String = "",
     val theme: ThemeMode = ThemeMode.System,
     val onTheme: (ThemeMode) -> Unit = {},
@@ -109,6 +111,19 @@ fun PrivacyScreen(state: PrivacyUiState, online: Boolean, actions: PrivacyAction
                 state.studyConsent,
                 actions.onStudyConsent,
             )
+            if (state.studyConsent) {
+                Seam()
+                LinkRow(
+                    "Help my study",
+                    when (actions.unanswered) {
+                        0 -> "Places the app thinks you visited"
+                        1 -> "1 visit waits for your answer"
+                        else -> "${actions.unanswered} visits wait for your answer"
+                    },
+                    onClick = actions.onStudy,
+                    tag = "helpMyStudy",
+                )
+            }
         }
         Group("Appearance") {
             LinkRow("Theme", actions.theme.label, onClick = { chooseTheme = true }, tag = "theme")
@@ -119,7 +134,7 @@ fun PrivacyScreen(state: PrivacyUiState, online: Boolean, actions: PrivacyAction
             LinkRow("Sign out", state.email ?: "", onClick = actions.onSignOut)
         }
         Group("Developer options") {
-            LinkRow("Generate sample walks", "Half a year of walks on real streets near your last recorded location. Needs internet", enabled = !state.busy, onClick = actions.onSample)
+            LinkRow("Generate sample walks", "Half a year of walks on real streets around you. Needs internet", enabled = !state.busy, onClick = actions.onSample)
         }
         Text(
             "Version ${BuildConfig.VERSION_NAME}",

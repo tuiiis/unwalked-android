@@ -72,7 +72,7 @@ fun Period.label(): String = when (this) {
 }
 
 @Composable
-fun MapScreen(state: MapUiState, actions: MapActions, map: @Composable (Modifier) -> Unit) {
+fun MapScreen(state: MapUiState, actions: MapActions, filters: @Composable () -> Unit = {}, map: @Composable (Modifier) -> Unit) {
     val mapModifier = Modifier.fillMaxSize().semantics { contentDescription = state.summary?.let { "Map of your walks. ${it.headline}. ${it.detail}" } ?: "Map of your walks, empty" }
     if (isLandscape()) {
         Row(Modifier.fillMaxSize().background(Palette.Background)) {
@@ -80,14 +80,14 @@ fun MapScreen(state: MapUiState, actions: MapActions, map: @Composable (Modifier
                 Modifier.width(SidePanelWidth).fillMaxHeight().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Controls(state, actions)
+                Controls(state, actions, filters)
                 BottomCard(state, actions, Modifier)
             }
             Box(Modifier.weight(1f).fillMaxHeight()) { map(mapModifier) }
         }
     } else {
         Column(Modifier.fillMaxSize().background(Palette.Background)) {
-            Column(Modifier.statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { Controls(state, actions) }
+            Column(Modifier.statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { Controls(state, actions, filters) }
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 map(mapModifier)
                 BottomCard(state, actions, Modifier.align(Alignment.BottomCenter).padding(12.dp))
@@ -97,8 +97,8 @@ fun MapScreen(state: MapUiState, actions: MapActions, map: @Composable (Modifier
 }
 
 @Composable
-private fun Controls(state: MapUiState, actions: MapActions) {
-    SearchBar(onSearch = actions.onSearch, onProfile = actions.onProfile)
+private fun Controls(state: MapUiState, actions: MapActions, filters: @Composable () -> Unit) {
+    SearchBar(onSearch = actions.onSearch, onProfile = actions.onProfile, filters = filters)
     ChipRow(Period.entries, state.period, { it.label() }, actions.onPeriod, overMap = true)
     val stopped = state.recording as? RecordingStatus.Stopped
     var lastStopped by remember { mutableStateOf<RecordingStatus.Stopped?>(null) }
@@ -119,7 +119,7 @@ private fun Controls(state: MapUiState, actions: MapActions) {
 }
 
 @Composable
-private fun SearchBar(onSearch: () -> Unit, onProfile: () -> Unit) {
+private fun SearchBar(onSearch: () -> Unit, onProfile: () -> Unit, filters: @Composable () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -141,6 +141,7 @@ private fun SearchBar(onSearch: () -> Unit, onProfile: () -> Unit) {
             Spacer(Modifier.size(12.dp))
             Text("Search places", color = Palette.Muted, style = MaterialTheme.typography.bodyLarge)
         }
+        filters()
         IconButton(onClick = onProfile, modifier = Modifier.padding(end = 4.dp)) {
             Icon(Icons.Outlined.AccountCircle, contentDescription = "Data and privacy", tint = Palette.Foreground)
         }

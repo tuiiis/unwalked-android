@@ -1,6 +1,7 @@
 package lt.ehu.unwalked.feature.discover
 
 import com.uber.h3core.H3Core
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import lt.ehu.unwalked.core.error.ErrorReporter
@@ -12,6 +13,7 @@ import lt.ehu.unwalked.domain.recommendation.CandidateCells
 import lt.ehu.unwalked.domain.recommendation.CategoryGroup
 import lt.ehu.unwalked.domain.recommendation.HabitualPoint
 import lt.ehu.unwalked.domain.recommendation.PlaceCandidate
+import lt.ehu.unwalked.domain.recommendation.PopularPlace
 import lt.ehu.unwalked.domain.recommendation.RecommendationEngine
 import lt.ehu.unwalked.domain.recommendation.SortOrder
 import lt.ehu.unwalked.testing.FakeApi
@@ -46,7 +48,10 @@ class DiscoverViewModelTest {
         Outcome.Success(listOf(place(1, "Cat Cafe", "cafe", 60.0), place(2, "Bernardine Garden", "park", 180.0), place(3, "Home bakery", "bakery", 0.0))),
     )
 
-    private fun viewModel(history: FakeHabitualSource = FakeHabitualSource(mapOf(homeCell to 4), listOf(home))) = DiscoverViewModel(
+    private val shownSince = MutableStateFlow(0L)
+    private val dataVersion = MutableStateFlow(0)
+
+    private fun viewModel(history: FakeHabitualSource = FakeHabitualSource(mapOf(homeCell to 4), listOf(home)), tab: DiscoverTab = DiscoverTab.NewForYou) = DiscoverViewModel(
         history,
         places,
         FakeHiddenPlaceDao(),
@@ -54,7 +59,11 @@ class DiscoverViewModelTest {
         CandidateCells(h3, 9),
         RecommendationEngine(),
         ErrorReporter(log = { _, _ -> }),
-    )
+        since = { shownSince.value },
+        sinceChanges = shownSince,
+        dataChanges = dataVersion,
+        position = { home },
+    ).apply { onTab(tab) }
 
     private suspend fun DiscoverViewModel.ready() = state.first { it.content is DiscoverContent.Ready }.content as DiscoverContent.Ready
 
@@ -98,6 +107,39 @@ class DiscoverViewModelTest {
     }
 
     @Test
+    fun choosingAnotherPeriodReloadsForThatPeriod() = runTest {
+        val history = FakeHabitualSource(mapOf(homeCell to 4), listOf(home))
+        val vm = viewModel(history)
+        vm.ready()
+
+        shownSince.value = 1_000L
+        vm.ready()
+
+        assertEquals(listOf(0L, 1_000L), history.asked)
+    }
+
+    @Test
+    fun deletingAllHistoryClearsThePlaces() = runTest {
+        val history = FakeHabitualSource(mapOf(homeCell to 4), listOf(home))
+        val vm = viewModel(history)
+        assertEquals(2, vm.ready().items.size)
+
+        places.famous = Outcome.Success(listOf(PopularPlace("2", "Gediminas Tower", "attraction", home.lat, home.lon, 4.5, 4812, null, null, "Vilnius")))
+        vm.onTab(DiscoverTab.Popular)
+        vm.state.first { it.city == "Vilnius" }
+
+        history.visited = emptyMap()
+        dataVersion.value++
+
+        val after = vm.state.first { it.tab == DiscoverTab.Closest && it.content is DiscoverContent.Ready && it.city == null }
+        assertEquals(listOf(DiscoverTab.Closest, DiscoverTab.Popular), after.tabs)
+        assertEquals(3, (after.content as DiscoverContent.Ready).items.size)
+        vm.onTab(DiscoverTab.Popular)
+        vm.state.first { it.city == "Vilnius" }
+        assertEquals(2, places.popularAsked)
+    }
+
+    @Test
     fun emptyHistoryAsksForWalksFirst() = runTest {
         val vm = viewModel(FakeHabitualSource(emptyMap(), emptyList()))
         assertEquals(DiscoverContent.NoHistory, vm.state.first { it.content != DiscoverContent.Loading }.content)
@@ -125,5 +167,47 @@ class DiscoverViewModelTest {
         val wider = vm.state.first { (it.content as? DiscoverContent.Ready)?.radiusMetres == 1000.0 }.content as DiscoverContent.Ready
         assertEquals(listOf("Hill Gallery"), wider.items.map { it.place.name })
         assertEquals(61, places.requestedCells.size)
+    }
+
+    @Test
+    fun closestIsTheFirstTabAndWorksWithoutHistory() = runTest {
+        val vm = viewModel(FakeHabitualSource(emptyMap(), emptyList()), DiscoverTab.Closest)
+
+        val state = vm.state.first { it.content is DiscoverContent.Ready }
+        assertEquals(DiscoverTab.Closest, DiscoverUiState().tab)
+        assertEquals(listOf(DiscoverTab.Closest, DiscoverTab.Popular), state.tabs)
+        assertEquals(listOf("Home bakery", "Cat Cafe", "Bernardine Garden"), (state.content as DiscoverContent.Ready).items.map { it.place.name })
+    }
+
+    @Test
+    fun popularLoadsOnlyWhenChosenAndKeepsTheMostReviewedFirst() = runTest {
+        places.famous = Outcome.Success(
+            listOf(
+                PopularPlace("1", "Quiet chapel", "attraction", home.lat, home.lon, 5.0, 12, null, null, "Vilnius"),
+                PopularPlace("2", "Gediminas Tower", "attraction", home.lat, home.lon, 4.5, 4812, null, null, "Vilnius"),
+            ),
+        )
+        val vm = viewModel(tab = DiscoverTab.Closest)
+        vm.ready()
+        assertEquals(0, places.popularAsked)
+
+        vm.onTab(DiscoverTab.Popular)
+
+        val state = vm.state.first { it.tab == DiscoverTab.Popular && it.content is DiscoverContent.Ready }
+        assertEquals(listOf("Gediminas Tower", "Quiet chapel"), (state.content as DiscoverContent.Ready).items.map { it.place.name })
+        assertEquals("Vilnius", state.city)
+        assertEquals(listOf(DiscoverTab.Closest, DiscoverTab.Popular, DiscoverTab.NewForYou), state.tabs)
+    }
+
+    @Test
+    fun openingAPopularPlaceIsRecordedForThatTab() = runTest {
+        places.famous = Outcome.Success(listOf(PopularPlace("2", "Gediminas Tower", "attraction", home.lat, home.lon, 4.5, 4812, null, null, "Vilnius")))
+        val vm = viewModel(tab = DiscoverTab.Popular)
+
+        vm.go(vm.ready().items.single())
+        vm.routed()
+
+        assertEquals(listOf("opened", "accepted"), api.feedback.map { it.action })
+        assertEquals(setOf("popular_place"), api.feedback.map { it.recommendationType }.toSet())
     }
 }

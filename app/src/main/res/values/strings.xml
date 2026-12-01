@@ -2,6 +2,9 @@
 <resources>
     <string name="app_name">Unwalked</string>
     <string name="channel_recording">Walk recording</string>
+    <string name="channel_study">Study questions</string>
+    <string name="study_question_title">Were you at %1$s?</string>
+    <string name="study_question_text">Tap to answer. It helps the study.</string>
     <string name="recording_title">Unwalked is recording your walks</string>
     <string name="recording_text">Your locations stay on this phone</string>
 </resources>

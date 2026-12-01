@@ -4,12 +4,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import lt.ehu.unwalked.core.error.AppError
 import lt.ehu.unwalked.core.error.ErrorReporter
 import lt.ehu.unwalked.core.error.Outcome
 import lt.ehu.unwalked.data.feedback.FeedbackAction
@@ -21,6 +25,7 @@ import lt.ehu.unwalked.domain.recommendation.CandidateCells
 import lt.ehu.unwalked.domain.recommendation.CategoryGroup
 import lt.ehu.unwalked.domain.recommendation.HabitualPoint
 import lt.ehu.unwalked.domain.recommendation.HabitualSource
+import lt.ehu.unwalked.domain.recommendation.Hook
 import lt.ehu.unwalked.domain.recommendation.Interest
 import lt.ehu.unwalked.domain.recommendation.NoveltySource
 import lt.ehu.unwalked.domain.recommendation.Recommendation
@@ -36,7 +41,16 @@ sealed interface DiscoverContent {
     data class Ready(val items: List<Recommendation>, val total: Int, val radiusMetres: Double = RecommendationEngine.MAX_METRES_FROM_USUAL) : DiscoverContent
 }
 
+enum class DiscoverTab(val studyType: String) {
+    Closest("closest_place"),
+    Popular("popular_place"),
+    NewForYou("nearby_new_place"),
+}
+
 data class DiscoverUiState(
+    val tab: DiscoverTab = DiscoverTab.Closest,
+    val tabs: List<DiscoverTab> = listOf(DiscoverTab.Closest, DiscoverTab.Popular),
+    val city: String? = null,
     val query: String = "",
     val group: CategoryGroup = CategoryGroup.All,
     val order: SortOrder = SortOrder.BestMatch,
@@ -60,6 +74,8 @@ class DiscoverViewModel(
     private val position: suspend () -> HabitualPoint? = { null },
     private val roughPosition: suspend () -> HabitualPoint? = position,
     private val interests: StateFlow<Set<Interest>> = MutableStateFlow(emptySet()),
+    private val sinceChanges: Flow<Long> = emptyFlow(),
+    private val dataChanges: Flow<Int> = emptyFlow(),
 ) : ViewModel() {
     private val query = MutableStateFlow("")
     private val group = MutableStateFlow(CategoryGroup.All)
@@ -68,18 +84,46 @@ class DiscoverViewModel(
     private val loadingMore = MutableStateFlow(false)
     private val justHidden = MutableStateFlow<Recommendation?>(null)
     private val all = MutableStateFlow<List<Recommendation>>(emptyList())
+    private val tab = MutableStateFlow(DiscoverTab.Closest)
+    private val closest = MutableStateFlow<DiscoverContent>(DiscoverContent.Loading)
+    private val closestItems = MutableStateFlow<List<Recommendation>>(emptyList())
+    private val popular = MutableStateFlow<DiscoverContent>(DiscoverContent.Loading)
+    private val popularItems = MutableStateFlow<List<Recommendation>>(emptyList())
+    private val city = MutableStateFlow<String?>(null)
+    private var popularLoaded = false
+    private var visited: Set<Long> = emptySet()
+    private var opened: Recommendation? = null
     private var loading: Job? = null
     private val here = MutableStateFlow<HabitualPoint?>(null)
+    private var loadedSince: Long? = null
 
     val state: StateFlow<DiscoverUiState> = combine(
         combine(query, group, order, here, interests) { q, g, o, h, i -> Filters(q, g, o, h, i) },
-        combine(loaded, loadingMore, ::Pair),
-        all,
+        combine(tab, loaded, closest, popular, combine(loadingMore, city, ::Pair)) { t, fresh, near, famous, (more, town) ->
+            val content = when (t) {
+                DiscoverTab.Closest -> near
+                DiscoverTab.Popular -> famous
+                DiscoverTab.NewForYou -> fresh
+            }
+            Shown(t, content, more && t == DiscoverTab.NewForYou, town, fresh != DiscoverContent.NoHistory)
+        },
+        combine(tab, all, closestItems, popularItems) { t, fresh, near, famous ->
+            when (t) {
+                DiscoverTab.Closest -> near
+                DiscoverTab.Popular -> famous
+                DiscoverTab.NewForYou -> fresh
+            }
+        },
         hidden.hiddenIds(now()),
         justHidden,
-    ) { (q, g, o, h, i), (content, more), items, hiddenIds, lastHidden ->
+    ) { (q, g, o, h, i), shown, items, hiddenIds, lastHidden ->
         val visible = items.filter { it.place.id !in hiddenIds }
+        val content = shown.content
+        val more = shown.loadingMore
         DiscoverUiState(
+            tab = shown.tab,
+            tabs = if (shown.withHistory) DiscoverTab.entries else listOf(DiscoverTab.Closest, DiscoverTab.Popular),
+            city = shown.city,
             query = q,
             group = g,
             order = o,
@@ -91,11 +135,86 @@ class DiscoverViewModel(
 
     init {
         load()
+        viewModelScope.launch { sinceChanges.collect { if (it != loadedSince) load() } }
+        viewModelScope.launch { dataChanges.drop(1).collect { restart() } }
+    }
+
+    private fun restart() {
+        tab.value = DiscoverTab.Closest
+        all.value = emptyList()
+        closestItems.value = emptyList()
+        popularItems.value = emptyList()
+        popular.value = DiscoverContent.Loading
+        city.value = null
+        popularLoaded = false
+        visited = emptySet()
+        opened = null
+        load()
+    }
+
+    fun onTab(value: DiscoverTab) {
+        tab.value = value
+        if (value == DiscoverTab.Popular && !popularLoaded) loadPopular()
+    }
+
+    fun retry() = when (tab.value) {
+        DiscoverTab.Closest -> loadClosest()
+        DiscoverTab.Popular -> loadPopular()
+        DiscoverTab.NewForYou -> load()
+    }
+
+    private fun loadClosest() {
+        closest.value = DiscoverContent.Loading
+        viewModelScope.launch {
+            val from = roughPosition() ?: position()
+            if (from == null) {
+                closest.value = DiscoverContent.Failed("Turn on location to see places near you.")
+                return@launch
+            }
+            when (val result = places.near(from.lat, from.lon, CLOSEST_METRES, LIMIT)) {
+                is Outcome.Success -> {
+                    closestItems.value = engine.near(result.value, from, visited)
+                    closest.value = DiscoverContent.Ready(emptyList(), 0, CLOSEST_METRES)
+                }
+
+                is Outcome.Failure -> {
+                    closest.value = DiscoverContent.Failed(ErrorReporter.userText(result.error))
+                    errors.log(result.error)
+                }
+            }
+        }
+    }
+
+    private fun loadPopular() {
+        popularLoaded = true
+        popular.value = DiscoverContent.Loading
+        viewModelScope.launch {
+            val from = roughPosition() ?: position()
+            if (from == null) {
+                popular.value = DiscoverContent.Failed("Turn on location to see popular places around you.")
+                return@launch
+            }
+            when (val result = places.popular(from.lat, from.lon)) {
+                is Outcome.Success -> {
+                    popularItems.value = engine.popular(result.value, from)
+                    city.value = result.value.firstNotNullOfOrNull { it.city }
+                    popular.value = DiscoverContent.Ready(emptyList(), 0, 0.0)
+                }
+
+                is Outcome.Failure -> {
+                    val missing = result.error is AppError.NotFound || result.error is AppError.Server
+                    popular.value = DiscoverContent.Failed(if (missing) "Popular places from Tripadvisor are not available yet." else ErrorReporter.userText(result.error))
+                    errors.log(result.error)
+                }
+            }
+        }
     }
 
     fun widen() = load(RecommendationEngine.WIDER_METRES)
 
     fun load(radiusMetres: Double = RecommendationEngine.MAX_METRES_FROM_USUAL) {
+        val from = since()
+        loadedSince = from
         loaded.value = DiscoverContent.Loading
         loading?.cancel()
         loadingMore.value = false
@@ -103,8 +222,11 @@ class DiscoverViewModel(
             checkVisits()
             val started = now()
             val where = async { roughPosition() }
-            val habits = habitual.habitual(since())
+            val habits = habitual.habitual(from)
+            visited = habits.visited
+            loadClosest()
             if (habits.visited.isEmpty()) {
+                all.value = emptyList()
                 loaded.value = DiscoverContent.NoHistory
                 return@launch
             }
@@ -156,7 +278,7 @@ class DiscoverViewModel(
         viewModelScope.launch {
             hidden.hide(HiddenPlaceEntity(item.place.id, now() + HIDE_MILLIS))
             justHidden.value = item
-            feedback.record(TYPE, FeedbackAction.Dismissed, item.place.category, item.novelty)
+            feedback.record(studyType(item), FeedbackAction.Dismissed, item.place.category, item.novelty)
         }
     }
 
@@ -171,14 +293,29 @@ class DiscoverViewModel(
     }
 
     fun go(item: Recommendation) {
-        viewModelScope.launch { feedback.accepted(TYPE, item) }
+        opened = item
+        viewModelScope.launch { feedback.opened(studyType(item), item) }
     }
+
+    fun routed() {
+        val item = opened ?: return
+        viewModelScope.launch { feedback.record(studyType(item), FeedbackAction.Accepted, item.place.category, item.novelty) }
+    }
+
+    private fun studyType(item: Recommendation) = when (item.hook) {
+        Hook.Nearby -> DiscoverTab.Closest.studyType
+        Hook.Popular -> DiscoverTab.Popular.studyType
+        else -> TYPE
+    }
+
+    private data class Shown(val tab: DiscoverTab, val content: DiscoverContent, val loadingMore: Boolean, val city: String?, val withHistory: Boolean)
 
     private data class Filters(val query: String, val group: CategoryGroup, val order: SortOrder, val here: HabitualPoint?, val interests: Set<Interest>)
 
     companion object {
         const val TYPE = "nearby_new_place"
         private const val LIMIT = 200
+        private const val CLOSEST_METRES = 1_500.0
         private const val HIDE_MILLIS = 90L * 24 * 60 * 60_000
     }
 }

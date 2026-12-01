@@ -24,7 +24,8 @@ class FeedbackRepositoryTest {
     private val api = FakeApi()
     private var consent = true
     private var clock = 1_000L
-    private val repository = FeedbackRepository(outbox, api, SafeApiCall(NetworkModule.json), consent = { consent }, now = { clock })
+    private val asked = mutableListOf<lt.ehu.unwalked.data.local.GuessedVisitEntity>()
+    private val repository = FeedbackRepository(outbox, api, SafeApiCall(NetworkModule.json), consent = { consent }, now = { clock }, ask = { asked += it })
     private val novelty = Novelty(NoveltyLevel.High, NoveltyLevel.Medium, null, NoveltyLevel.Low)
     private val cafe = Recommendation(PlaceCandidate(7, "Cat Cafe", "cafe", 54.6872, 25.2797, 1), CategoryGroup.Food, 400.0, 5, Hook.JustBeyond, novelty = novelty)
 
@@ -75,12 +76,12 @@ class FeedbackRepositoryTest {
     }
 
     @Test
-    fun stayAtAnAcceptedPlaceSendsOneVisit() = runTest {
-        repository.accepted("nearby_new_place", cafe)
+    fun stayAtAnOpenedPlaceSendsOneVisit() = runTest {
+        repository.opened("nearby_new_place", cafe)
         assertEquals(1, repository.checkVisits(listOf(stayAtCafe(5_000L))))
         assertEquals(0, repository.checkVisits(listOf(stayAtCafe(5_000L))))
         val visit = api.feedback.last()
-        assertEquals(listOf("accepted", "visited"), api.feedback.map { it.action })
+        assertEquals(listOf("opened", "visited"), api.feedback.map { it.action })
         assertEquals("high", visit.novelty!!.distance)
         assertEquals("cafe", visit.category)
     }
@@ -88,18 +89,44 @@ class FeedbackRepositoryTest {
     @Test
     fun withoutConsentNothingIsRememberedOrSent() = runTest {
         consent = false
-        repository.accepted("nearby_new_place", cafe)
+        repository.opened("nearby_new_place", cafe)
         assertEquals(0, repository.checkVisits(listOf(stayAtCafe(5_000L))))
         assertEquals(0, outbox.visits.size)
         assertEquals(0, api.feedback.size)
     }
 
     @Test
-    fun consentWithdrawnAfterAcceptingDropsTheVisit() = runTest {
-        repository.accepted("nearby_new_place", cafe)
+    fun consentWithdrawnAfterOpeningDropsTheVisit() = runTest {
+        repository.opened("nearby_new_place", cafe)
         consent = false
         repository.checkVisits(listOf(stayAtCafe(5_000L)))
-        assertEquals(listOf("accepted"), api.feedback.map { it.action })
+        assertEquals(listOf("opened"), api.feedback.map { it.action })
         assertEquals(0, outbox.visits.size)
+    }
+
+    @Test
+    fun aGuessedVisitIsAskedOnceAndItsAnswerIsSentWithTheRating() = runTest {
+        repository.opened("popular_place", cafe)
+        repository.checkVisits(listOf(stayAtCafe(5_000L)))
+
+        assertEquals(listOf(cafe.place.name), asked.map { it.name })
+        repository.answer(cafe.place.id, wasThere = true, rating = 4)
+
+        val sent = api.feedback.last()
+        assertEquals("confirmed", sent.action)
+        assertEquals("popular_place", sent.recommendationType)
+        assertEquals(4, sent.rating)
+        assertEquals("confirmed", repository.guessedVisit(cafe.place.id)!!.answer)
+    }
+
+    @Test
+    fun aRejectedVisitCarriesNoRating() = runTest {
+        repository.opened("closest_place", cafe)
+        repository.checkVisits(listOf(stayAtCafe(5_000L)))
+
+        repository.answer(cafe.place.id, wasThere = false, rating = 5)
+
+        assertEquals("rejected", api.feedback.last().action)
+        assertNull(api.feedback.last().rating)
     }
 }

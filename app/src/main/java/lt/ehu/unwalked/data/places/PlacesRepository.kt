@@ -11,10 +11,15 @@ import lt.ehu.unwalked.core.network.PlacesByCellsRequest
 import lt.ehu.unwalked.core.network.SafeApiCall
 import lt.ehu.unwalked.core.network.UnwalkedApi
 import lt.ehu.unwalked.domain.recommendation.PlaceCandidate
+import lt.ehu.unwalked.domain.recommendation.PopularPlace
 import timber.log.Timber
 
 interface PlacesRepository {
     suspend fun inCells(cells: List<String>, limit: Int): Outcome<List<PlaceCandidate>>
+
+    suspend fun near(lat: Double, lon: Double, radiusMetres: Double, limit: Int): Outcome<List<PlaceCandidate>> = Outcome.Success(emptyList())
+
+    suspend fun popular(lat: Double, lon: Double): Outcome<List<PopularPlace>> = Outcome.Success(emptyList())
 
     suspend fun prepareAreas(cells: List<String>, wait: Boolean = true, onLoading: () -> Unit = {}, onAreaReady: suspend () -> Unit = {}) = Unit
 }
@@ -61,6 +66,18 @@ class RemotePlacesRepository(
         }
         Timber.w("Areas still loading after %d polls: %s", MAX_POLLS, loading)
     }
+
+    override suspend fun near(lat: Double, lon: Double, radiusMetres: Double, limit: Int): Outcome<List<PlaceCandidate>> =
+        when (val result = call { api.placesNear(lat, lon, radiusMetres, limit = limit) }) {
+            is Outcome.Success -> Outcome.Success(result.value.map { PlaceCandidate(it.id, it.name, it.category, it.lat, it.lon, h3.stringToH3(it.h3Cell)) })
+            is Outcome.Failure -> result
+        }
+
+    override suspend fun popular(lat: Double, lon: Double): Outcome<List<PopularPlace>> =
+        when (val result = call { api.popularPlaces(lat, lon) }) {
+            is Outcome.Success -> Outcome.Success(result.value.map { PopularPlace(it.locationId, it.name, it.category, it.lat, it.lon, it.rating, it.reviews, it.ratingImageUrl, it.webUrl, it.city) })
+            is Outcome.Failure -> result
+        }
 
     override suspend fun inCells(cells: List<String>, limit: Int): Outcome<List<PlaceCandidate>> {
         if (cells.isEmpty()) return Outcome.Success(emptyList())

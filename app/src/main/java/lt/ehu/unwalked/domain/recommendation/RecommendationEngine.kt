@@ -41,6 +41,26 @@ class RecommendationEngine(private val walkingMetresPerMinute: Double = 80.0, pr
             .toList()
     }
 
+    fun near(candidates: List<PlaceCandidate>, here: HabitualPoint, visitedCells: Set<Long>): List<Recommendation> = candidates
+        .filter { it.cell !in visitedCells && it.name.isNotBlank() && CategoryGroup.of(it.category) != CategoryGroup.Other }
+        .distinctBy { it.id }
+        .map { place -> around(place, here, Hook.Nearby) }
+        .sortedBy { it.metresFromHabitual }
+
+    fun popular(places: List<PopularPlace>, here: HabitualPoint): List<Recommendation> = places
+        .filter { it.name.isNotBlank() }
+        .map { place ->
+            val id = -(place.locationId.toLongOrNull() ?: place.locationId.hashCode().toLong().let { if (it < 0) -it else it })
+            around(PlaceCandidate(id, place.name, place.category ?: "attraction", place.lat, place.lon, 0L), here, Hook.Popular)
+                .copy(popularity = Popularity(place.rating, place.reviews, place.ratingImageUrl, place.webUrl))
+        }
+
+    private fun around(place: PlaceCandidate, here: HabitualPoint, hook: Hook): Recommendation {
+        val metres = GeoMath.distanceMeters(here.lat, here.lon, place.lat, place.lon)
+        val group = CategoryGroup.of(place.category).let { if (it == CategoryGroup.Other && hook == Hook.Popular) CategoryGroup.Culture else it }
+        return Recommendation(place, group, metres, ceil(metres / walkingMetresPerMinute).toInt().coerceAtLeast(1), hook)
+    }
+
     fun hook(metresFromHabitual: Double, timesPassed: Int): Hook = when {
         metresFromHabitual <= ON_THE_WAY_METRES && timesPassed >= OVERLOOKED_PASSES -> Hook.Overlooked
         metresFromHabitual <= ON_THE_WAY_METRES -> Hook.OnYourWay
@@ -65,6 +85,7 @@ class RecommendationEngine(private val walkingMetresPerMinute: Double = 80.0, pr
             SortOrder.BestMatch -> filtered.sortedWith(
                 compareByDescending<Recommendation> { item -> interests.any { it.matches(item.place.category) } }
                     .thenBy { it.hook.ordinal }
+                    .thenByDescending { it.popularity?.reviews ?: 0 }
                     .thenByDescending { it.timesPassed }
                     .thenBy { it.metresFromHabitual },
             )

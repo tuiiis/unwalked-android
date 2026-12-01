@@ -94,6 +94,11 @@ class WalkedStreets(
         return job.await()
     }
 
+    suspend fun forget() {
+        lock.withLock { recent.clear() }
+        withContext(Dispatchers.IO) { directory?.listFiles()?.forEach { it.delete() } }
+    }
+
     private suspend fun compute(streaks: List<Streak>): List<GlowLine> = try {
         withContext(Dispatchers.IO) { read(streaks) }?.also { remember(streaks, it) } ?: build(streaks)
     } finally {

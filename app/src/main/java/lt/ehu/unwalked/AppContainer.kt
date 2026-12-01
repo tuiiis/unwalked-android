@@ -4,6 +4,9 @@ import android.content.Context
 import androidx.room.withTransaction
 import com.uber.h3core.H3Core
 import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import lt.ehu.unwalked.core.error.ErrorReporter
 import lt.ehu.unwalked.core.network.NetworkModule
@@ -15,6 +18,7 @@ import lt.ehu.unwalked.core.ui.map.MapStyle
 import lt.ehu.unwalked.data.auth.AuthRepository
 import lt.ehu.unwalked.data.auth.RemoteAuthRepository
 import lt.ehu.unwalked.data.feedback.FeedbackRepository
+import lt.ehu.unwalked.data.feedback.VisitQuestions
 import lt.ehu.unwalked.data.history.Cells
 import lt.ehu.unwalked.data.history.HistoryRepository
 import lt.ehu.unwalked.data.local.UnwalkedDatabase
@@ -45,6 +49,17 @@ class AppContainer(context: Context) {
     val activeWalk = MutableStateFlow<WalkRoute?>(null)
     val shownStreaks = MutableStateFlow<List<Streak>>(emptyList())
     val shownSince = MutableStateFlow(0L)
+    val dataVersion = MutableStateFlow(0)
+    val askVisit = MutableStateFlow<Long?>(null)
+    val background = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    suspend fun forgetDerived() {
+        activeWalk.value = null
+        shownStreaks.value = emptyList()
+        knownAreas.clear()
+        walkedStreets.forget()
+        photos.forget()
+    }
 
     private val tokens: TokenStore by lazy { KeystoreTokenStore(appContext) }
     private val http: OkHttpClient by lazy { NetworkModule.okHttp(tokens, BuildConfig.DEBUG) }
@@ -61,6 +76,6 @@ class AppContainer(context: Context) {
     val gazetteer: Gazetteer by lazy { appContext.assets.open("cities.tsv").bufferedReader().useLines { Gazetteer.parse(it) } }
     val walkedStreets: WalkedStreets by lazy { WalkedStreets(CachedTileSource(OkHttpClient(), File(appContext.cacheDir, "streets"), MapStyle.TILES), File(appContext.cacheDir, "walked")) }
     val feedback: FeedbackRepository by lazy {
-        FeedbackRepository(database.feedbackOutbox(), api, call, consent = { preferences.studyConsent.value })
+        FeedbackRepository(database.feedbackOutbox(), api, call, consent = { preferences.studyConsent.value }, ask = VisitQuestions(appContext)::ask)
     }
 }

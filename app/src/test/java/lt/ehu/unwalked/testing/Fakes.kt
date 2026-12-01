@@ -12,12 +12,14 @@ import lt.ehu.unwalked.core.network.FeedbackRequest
 import lt.ehu.unwalked.core.network.LoginResponse
 import lt.ehu.unwalked.core.network.PlaceDto
 import lt.ehu.unwalked.core.network.PlacesByCellsRequest
+import lt.ehu.unwalked.core.network.PopularPlaceDto
 import lt.ehu.unwalked.core.network.RegisterResponse
 import lt.ehu.unwalked.core.network.UnwalkedApi
 import lt.ehu.unwalked.core.session.AccessToken
 import lt.ehu.unwalked.data.auth.AuthRepository
 import lt.ehu.unwalked.data.local.FeedbackOutboxDao
 import lt.ehu.unwalked.data.local.FeedbackOutboxEntity
+import lt.ehu.unwalked.data.local.GuessedVisitEntity
 import lt.ehu.unwalked.data.local.HiddenPlaceDao
 import lt.ehu.unwalked.data.local.HiddenPlaceEntity
 import lt.ehu.unwalked.data.local.PendingVisitEntity
@@ -26,6 +28,7 @@ import lt.ehu.unwalked.domain.recommendation.Habits
 import lt.ehu.unwalked.domain.recommendation.HabitualPoint
 import lt.ehu.unwalked.domain.recommendation.HabitualSource
 import lt.ehu.unwalked.domain.recommendation.PlaceCandidate
+import lt.ehu.unwalked.domain.recommendation.PopularPlace
 import okhttp3.ResponseBody.Companion.toResponseBody
 import retrofit2.Response
 
@@ -37,13 +40,20 @@ class FakeAuthRepository(var result: Outcome<Unit> = Outcome.Success(Unit)) : Au
     override fun signOut() = Unit
 }
 
-class FakePlacesRepository(var result: Outcome<List<PlaceCandidate>>) : PlacesRepository {
+class FakePlacesRepository(var result: Outcome<List<PlaceCandidate>>, var famous: Outcome<List<PopularPlace>> = Outcome.Success(emptyList())) : PlacesRepository {
     var requestedCells: List<String> = emptyList()
+    var popularAsked = 0
     override suspend fun inCells(cells: List<String>, limit: Int): Outcome<List<PlaceCandidate>> = result.also { requestedCells = cells }
+    override suspend fun near(lat: Double, lon: Double, radiusMetres: Double, limit: Int): Outcome<List<PlaceCandidate>> = result
+    override suspend fun popular(lat: Double, lon: Double): Outcome<List<PopularPlace>> = famous.also { popularAsked++ }
 }
 
-class FakeHabitualSource(private val visited: Map<Long, Int>, private val centres: List<HabitualPoint>) : HabitualSource {
-    override suspend fun habitual(since: Long) = Habits(visited.keys, visited, centres)
+class FakeHabitualSource(var visited: Map<Long, Int>, private val centres: List<HabitualPoint>) : HabitualSource {
+    val asked = mutableListOf<Long>()
+    override suspend fun habitual(since: Long): Habits {
+        asked += since
+        return Habits(visited.keys, visited, centres)
+    }
 }
 
 class FakeHiddenPlaceDao : HiddenPlaceDao {
@@ -76,6 +86,20 @@ class FakeOutboxDao : FeedbackOutboxDao {
         placeIds.forEach { visits.remove(it) }
     }
     override suspend fun clearVisits() = visits.clear()
+    val guesses = MutableStateFlow<Map<Long, GuessedVisitEntity>>(emptyMap())
+    override suspend fun guessed(entry: GuessedVisitEntity): Long {
+        if (entry.placeId in guesses.value) return -1L
+        guesses.value = guesses.value + (entry.placeId to entry)
+        return entry.placeId
+    }
+    override fun guessedVisits(): Flow<List<GuessedVisitEntity>> = guesses.map { it.values.toList() }
+    override suspend fun guessedVisit(placeId: Long) = guesses.value[placeId]
+    override suspend fun answer(placeId: Long, answer: String, rating: Int?) {
+        guesses.value[placeId]?.let { guesses.value = guesses.value + (placeId to it.copy(answer = answer, rating = rating)) }
+    }
+    override suspend fun clearGuessed() {
+        guesses.value = emptyMap()
+    }
 }
 
 class FakeApi(var feedbackCode: Int = 201, var failWith: Exception? = null) : UnwalkedApi {
@@ -84,6 +108,7 @@ class FakeApi(var feedbackCode: Int = 201, var failWith: Exception? = null) : Un
     override suspend fun login(body: CredentialsRequest) = LoginResponse("token", "Bearer", "2030-01-01T00:00:00Z")
     override suspend fun placesNear(lat: Double, lon: Double, radius: Double, category: String?, limit: Int?) = emptyList<PlaceDto>()
     override suspend fun placesByCells(body: PlacesByCellsRequest) = emptyList<PlaceDto>()
+    override suspend fun popularPlaces(lat: Double, lon: Double) = emptyList<PopularPlaceDto>()
     override suspend fun ensureArea(cell: String) = AreaDto(cell, "Ready")
     override suspend fun area(cell: String) = AreaDto(cell, "Ready")
     override suspend fun submitFeedback(body: FeedbackRequest): Response<Unit> {

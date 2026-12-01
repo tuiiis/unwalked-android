@@ -130,9 +130,25 @@ interface FeedbackOutboxDao {
     @Query("DELETE FROM pending_visit")
     suspend fun clearVisits()
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun guessed(entry: GuessedVisitEntity): Long
+
+    @Query("SELECT * FROM guessed_visit ORDER BY visitedAt DESC")
+    fun guessedVisits(): Flow<List<GuessedVisitEntity>>
+
+    @Query("SELECT * FROM guessed_visit WHERE placeId = :placeId")
+    suspend fun guessedVisit(placeId: Long): GuessedVisitEntity?
+
+    @Query("UPDATE guessed_visit SET answer = :answer, rating = :rating WHERE placeId = :placeId")
+    suspend fun answer(placeId: Long, answer: String, rating: Int?)
+
+    @Query("DELETE FROM guessed_visit")
+    suspend fun clearGuessed()
+
     @Transaction
     suspend fun clear() {
         clearEvents()
         clearVisits()
+        clearGuessed()
     }
 }

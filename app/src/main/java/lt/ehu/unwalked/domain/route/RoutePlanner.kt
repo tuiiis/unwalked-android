@@ -5,6 +5,7 @@ import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
+import lt.ehu.unwalked.domain.tracking.GeoMath
 import lt.ehu.unwalked.domain.tracking.GeoMath.EARTH_RADIUS_METERS
 
 data class LatLon(val lat: Double, val lon: Double) {
@@ -42,6 +43,28 @@ class RoutePlanner(private val detourFactor: Double = 1.25) {
         }
     }
 
+    fun tour(start: LatLon, kilometres: Double, shape: RouteShape, stops: List<LatLon>, maxStops: Int = MAX_STOPS, spacing: Double = STOP_SPACING): RoutePlan {
+        val budget = kilometres * 1000 / detourFactor
+        val ends = if (shape == RouteShape.Loop) 2 else 1
+        val chosen = MutableList(ends) { start }
+        var length = 0.0
+        val left = stops.toMutableList()
+        while (chosen.size - ends < maxStops && left.isNotEmpty()) {
+            val (stop, at, cost) = left.map { cheapest(chosen, it, shape) }.minBy { it.third }
+            if (length + cost > budget) break
+            chosen.add(at, stop)
+            length += cost
+            left.removeAll { metres(it, stop) < spacing }
+        }
+        return RoutePlan(chosen, 0.0)
+    }
+
+    private fun cheapest(route: List<LatLon>, stop: LatLon, shape: RouteShape): Triple<LatLon, Int, Double> {
+        val inside = (1 until route.size).map { i -> Triple(stop, i, metres(route[i - 1], stop) + metres(stop, route[i]) - metres(route[i - 1], route[i])) }
+        val after = if (shape == RouteShape.OneWay) listOf(Triple(stop, route.size, metres(route.last(), stop))) else emptyList()
+        return (inside + after).minBy { it.third }
+    }
+
     fun score(plan: RoutePlan, isNew: (LatLon) -> Boolean, samplesPerLeg: Int = 12): Double {
         val samples = plan.waypoints.zipWithNext().flatMap { (a, b) ->
             (0 until samplesPerLeg).map { step ->
@@ -54,6 +77,10 @@ class RoutePlanner(private val detourFactor: Double = 1.25) {
     }
 
     companion object {
+        const val MAX_STOPS = 25
+        const val STOP_SPACING = 60.0
+
+        private fun metres(a: LatLon, b: LatLon) = GeoMath.distanceMeters(a.lat, a.lon, b.lat, b.lon)
 
         fun destination(from: LatLon, bearingDegrees: Double, metres: Double): LatLon {
             val angular = metres / EARTH_RADIUS_METERS

@@ -70,10 +70,11 @@ class RouteViewModel(
             val nearby = nearbyPlaces(origin)
             val target = request.destination
             val routed = if (target != null) routes.walking(listOf(origin, target)) else planned(origin, visited, nearby)
+            val keepSpurs = request.preference == RoutePreference.Places
             mutableState.value = when (routed) {
                 is Outcome.Success -> {
                     val route = withContext(Dispatchers.Default) {
-                        val path = Spurs.trim(routed.value.path)
+                        val path = if (keepSpurs) routed.value.path else Spurs.trim(routed.value.path)
                         describe(path, routed.value.metres - (Spurs.length(routed.value.path) - Spurs.length(path)), visited, nearby)
                     }
                     Timber.i("Route for %.1f km: %.0f m, %d new streets, %d places", request.kilometres, route.metres, route.newCells, route.places.size)
@@ -97,13 +98,49 @@ class RouteViewModel(
     private fun fits(metres: Double): Boolean = abs(metres / 1000 - request.kilometres) / request.kilometres <= TOLERANCE
 
     private suspend fun planned(origin: LatLon, visited: Set<Long>, nearby: List<PlaceCandidate>): Outcome<RoutedPath> {
+        val worth = worthVisiting(nearby, visited)
+        val bearing = byBearing(origin, visited, nearby)
+        if (request.preference != RoutePreference.Places || worth.isEmpty()) return closest(bearing)
+        val found = (bearing + toured(origin, worth.map { LatLon(it.lat, it.lon) })).filterIsInstance<Outcome.Success<RoutedPath>>().map { it.value }
+        val chosen = withContext(Dispatchers.Default) {
+            found.filter { fits(it.metres) }.maxByOrNull { reach(it.path, worth) } ?: found.minByOrNull { abs(it.metres / 1000 - request.kilometres) }
+        }
+        return chosen?.let { Outcome.Success(it) } ?: bearing.first()
+    }
+
+    private suspend fun byBearing(origin: LatLon, visited: Set<Long>, nearby: List<PlaceCandidate>): List<Outcome<RoutedPath>> {
         val best = withContext(Dispatchers.Default) { choosePlan(origin, request.kilometres, visited, nearby) }
         val routed = routes.walking(best.waypoints)
-        if (routed !is Outcome.Success || fits(routed.value.metres)) return routed
+        if (routed !is Outcome.Success || fits(routed.value.metres)) return listOf(routed)
         val corrected = request.kilometres * request.kilometres / (routed.value.metres / 1000)
-        val retry = routes.walking(planner.plan(origin, corrected, request.shape, best.bearingDegrees).waypoints)
-        return if (retry is Outcome.Success && abs(retry.value.metres / 1000 - request.kilometres) < abs(routed.value.metres / 1000 - request.kilometres)) retry else routed
+        val again = withContext(Dispatchers.Default) { planner.plan(origin, corrected, request.shape, best.bearingDegrees) }
+        return listOf(routed, routes.walking(again.waypoints))
     }
+
+    private fun closest(results: List<Outcome<RoutedPath>>): Outcome<RoutedPath> =
+        results.filterIsInstance<Outcome.Success<RoutedPath>>().minByOrNull { abs(it.value.metres / 1000 - request.kilometres) } ?: results.first()
+
+    private suspend fun toured(origin: LatLon, stops: List<LatLon>): List<Outcome<RoutedPath>> {
+        val tries = mutableListOf<Outcome<RoutedPath>>()
+        var kilometres = request.kilometres
+        var shorter: Double? = null
+        var longer: Double? = null
+        for (attempt in 1..TOUR_ATTEMPTS) {
+            val plan = withContext(Dispatchers.Default) { planner.tour(origin, kilometres, request.shape, stops) }
+            val routed = routes.walking(plan.waypoints)
+            tries += routed
+            if (routed !is Outcome.Success) break
+            Timber.i("Tour for %.2f km: %d waypoints, routed %.0f m", kilometres, plan.waypoints.size, routed.value.metres)
+            if (routed.value.metres / 1000 > request.kilometres * (1 + TOLERANCE)) longer = kilometres else shorter = kilometres
+            val low = shorter
+            val high = longer
+            kilometres = if (low != null && high != null) (low + high) / 2 else kilometres * request.kilometres * 1000 / routed.value.metres
+        }
+        return tries
+    }
+
+    private fun reach(path: List<LatLon>, places: List<PlaceCandidate>) =
+        places.count { place -> path.any { GeoMath.distanceMeters(it.lat, it.lon, place.lat, place.lon) <= PLACE_RADIUS } }
 
     private suspend fun nearbyPlaces(origin: LatLon): List<PlaceCandidate> {
         val centre = h3.latLngToCell(origin.lat, origin.lon, Cells.QUERY_RESOLUTION)
@@ -132,8 +169,7 @@ class RouteViewModel(
             previous = cell
         }
         val newCells = cells.count { it !in visited }
-        val onRoute = nearby
-            .filter { it.cell !in visited && it.name.isNotBlank() && CategoryGroup.of(it.category) != CategoryGroup.Other }
+        val onRoute = worthVisiting(nearby, visited)
             .mapNotNull { place ->
                 val distances = path.map { GeoMath.distanceMeters(it.lat, it.lon, place.lat, place.lon) }
                 val nearest = distances.indices.minByOrNull { distances[it] }
@@ -154,8 +190,12 @@ class RouteViewModel(
         )
     }
 
+    private fun worthVisiting(nearby: List<PlaceCandidate>, visited: Set<Long>) =
+        nearby.filter { it.cell !in visited && it.name.isNotBlank() && CategoryGroup.of(it.category) != CategoryGroup.Other }
+
     private companion object {
         const val TOLERANCE = 0.10
+        const val TOUR_ATTEMPTS = 4
         const val SLOW_MILLIS = 5_000L
         const val NEARBY_RINGS = 3
         const val PLACE_LIMIT = 200
