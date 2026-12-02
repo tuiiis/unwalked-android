@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import lt.ehu.unwalked.core.error.ErrorReporter
 import lt.ehu.unwalked.core.error.Outcome
+import lt.ehu.unwalked.core.error.launchCatching
 import lt.ehu.unwalked.data.history.Cells
 import lt.ehu.unwalked.data.places.PlacesRepository
 import lt.ehu.unwalked.data.route.RouteRepository
@@ -70,7 +71,13 @@ class RouteViewModel(
             delay(SLOW_MILLIS)
             if (mutableState.value == RouteUiState.Building) mutableState.value = RouteUiState.Slow
         }
-        viewModelScope.launch {
+        viewModelScope.launchCatching(
+            errors,
+            onFailure = {
+                slow.cancel()
+                mutableState.value = RouteUiState.Failed(ErrorReporter.userText(it))
+            },
+        ) {
             val origin = start()?.let { LatLon(it.lat, it.lon) } ?: LatLon.VILNIUS
             val habits = habitual.habitual()
             val visited = habits.visited

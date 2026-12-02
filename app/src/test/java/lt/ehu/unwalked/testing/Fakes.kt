@@ -34,19 +34,26 @@ import lt.ehu.unwalked.domain.recommendation.PopularPlace
 import okhttp3.ResponseBody.Companion.toResponseBody
 import retrofit2.Response
 
-class FakeAuthRepository(var result: Outcome<Unit> = Outcome.Success(Unit)) : AuthRepository {
+class FakeAuthRepository(var result: Outcome<Unit> = Outcome.Success(Unit), var crash: Exception? = null) : AuthRepository {
     val calls = mutableListOf<Pair<String, String>>()
     override val session: StateFlow<AccessToken?> = MutableStateFlow(null)
-    override suspend fun signIn(email: String, password: String): Outcome<Unit> = result.also { calls += email to password }
+    override suspend fun signIn(email: String, password: String): Outcome<Unit> {
+        crash?.let { throw it }
+        return result.also { calls += email to password }
+    }
     override suspend fun register(email: String, password: String): Outcome<Unit> = result.also { calls += email to password }
     override fun signOut() = Unit
 }
 
 class FakePlacesRepository(var result: Outcome<List<PlaceCandidate>>, var famous: Outcome<List<PopularPlace>?> = Outcome.Success(emptyList())) : PlacesRepository {
+    var crash: Exception? = null
     var requestedCells: List<String> = emptyList()
     var popularAsked = 0
     var stillLooking = 0
-    override suspend fun inCells(cells: List<String>, limit: Int): Outcome<List<PlaceCandidate>> = result.also { requestedCells = cells }
+    override suspend fun inCells(cells: List<String>, limit: Int): Outcome<List<PlaceCandidate>> {
+        crash?.let { throw it }
+        return result.also { requestedCells = cells }
+    }
     override suspend fun near(lat: Double, lon: Double, radiusMetres: Double, limit: Int): Outcome<List<PlaceCandidate>> = result
     override suspend fun popular(lat: Double, lon: Double): Outcome<List<PopularPlace>?> = if (popularAsked++ < stillLooking) Outcome.Success(null) else famous
 }

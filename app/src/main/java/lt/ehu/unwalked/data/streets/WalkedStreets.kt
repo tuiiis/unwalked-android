@@ -4,6 +4,7 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +21,7 @@ import lt.ehu.unwalked.domain.route.LatLon
 import lt.ehu.unwalked.domain.tracking.Streak
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import timber.log.Timber
 
 interface TileSource {
     suspend fun tile(key: TileKey): ByteArray?
@@ -101,6 +103,11 @@ class WalkedStreets(
 
     private suspend fun compute(streaks: List<Streak>): List<GlowLine> = try {
         withContext(Dispatchers.IO) { read(streaks) }?.also { remember(streaks, it) } ?: build(streaks)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        Timber.e(failure, "Walked streets failed")
+        emptyList()
     } finally {
         lock.withLock { running.remove(streaks) }
     }

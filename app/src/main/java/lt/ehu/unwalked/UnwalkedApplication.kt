@@ -5,7 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import lt.ehu.unwalked.core.error.launchCatching
 import org.maplibre.android.MapLibre
 import timber.log.Timber
 
@@ -20,14 +20,14 @@ class UnwalkedApplication : Application() {
         if (BuildConfig.DEBUG) Timber.plant(Timber.DebugTree())
         container = AppContainer(this)
         MapLibre.getInstance(this)
-        scope.launch {
+        scope.launchCatching(container.errors) {
             container.history.applyRetention(container.preferences.retention.value.days)
             container.feedback.checkVisits(container.history.stays())
             container.feedback.flush()
         }
-        scope.launch {
+        scope.launchCatching(container.errors) {
             delay(PREFETCH_DELAY_MILLIS)
-            runCatching { container.photoPrefetch.warm() }
+            container.photoPrefetch.warm()
         }
     }
 }

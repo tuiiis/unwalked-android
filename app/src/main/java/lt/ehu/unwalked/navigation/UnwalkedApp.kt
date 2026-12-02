@@ -57,8 +57,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import java.time.ZoneId
 import kotlin.reflect.KClass
-import kotlinx.coroutines.launch
 import lt.ehu.unwalked.AppContainer
+import lt.ehu.unwalked.core.error.launchCatching
 import lt.ehu.unwalked.core.ui.components.isLandscape
 import lt.ehu.unwalked.core.ui.map.HeatMap
 import lt.ehu.unwalked.core.ui.map.MapMarker
@@ -370,7 +370,7 @@ private fun MainFlow(container: AppContainer) {
                     StudyScreen(
                         visits,
                         onBack = { nav.popBackStack() },
-                        onAnswer = { id, wasThere, rating -> container.background.launch { container.feedback.answer(id, wasThere, rating) } },
+                        onAnswer = { id, wasThere, rating -> container.background.launchCatching(container.errors) { container.feedback.answer(id, wasThere, rating) } },
                     )
                 }
                 composable<Privacy> {
@@ -535,7 +535,7 @@ private fun AskVisit(container: AppContainer, placeId: Long) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 24.dp).testTag("askVisit"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(shown.name, style = MaterialTheme.typography.titleLarge)
             VisitQuestion { wasThere, rating ->
-                container.background.launch { container.feedback.answer(placeId, wasThere, rating) }
+                container.background.launchCatching(container.errors) { container.feedback.answer(placeId, wasThere, rating) }
                 done()
             }
             Text("All answers: Profile, then Help my study", style = MaterialTheme.typography.labelMedium, color = Palette.Muted)

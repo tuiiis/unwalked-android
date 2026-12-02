@@ -47,7 +47,7 @@ flowchart TB
 | `navigation` | Routes, the NavHost, the bottom bar, the global snackbar | everything in `feature` |
 | `core/ui` | Theme, motion, reusable components, the MapLibre map with the walked streets layer | `data/streets` for the street network |
 | `core/network` | Retrofit interface, DTOs, error mapping | `core/error`, `core/session` |
-| `core/error` | `AppError`, `Outcome`, `ErrorReporter` | nothing |
+| `core/error` | `AppError`, `Outcome`, `ErrorReporter`, `launchCatching` for coroutines that must not crash the app | nothing |
 | `domain` | Rules with no Android dependency: validation, novelty, stats, route planning, cell aggregation | H3 only |
 | `data` | Repositories, Room, preferences, place photos, the street network read from map tiles | `core`, `domain` |
 | `tracking` | Foreground location service, permissions, recording health | `data` |

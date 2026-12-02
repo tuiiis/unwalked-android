@@ -13,9 +13,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 import lt.ehu.unwalked.core.error.ErrorReporter
 import lt.ehu.unwalked.core.error.Outcome
+import lt.ehu.unwalked.core.error.launchCatching
 import lt.ehu.unwalked.data.feedback.FeedbackAction
 import lt.ehu.unwalked.data.feedback.FeedbackRepository
 import lt.ehu.unwalked.data.local.HiddenPlaceDao
@@ -136,9 +136,9 @@ class DiscoverViewModel(
 
     init {
         load()
-        viewModelScope.launch { sinceChanges.collect { if (it != loadedSince) load() } }
-        viewModelScope.launch { dataChanges.drop(1).collect { restart() } }
-        viewModelScope.launch { interests.drop(1).collect { chosen -> groups.value = chosen.map { it.group }.toSet() } }
+        viewModelScope.launchCatching(errors) { sinceChanges.collect { if (it != loadedSince) load() } }
+        viewModelScope.launchCatching(errors) { dataChanges.drop(1).collect { restart() } }
+        viewModelScope.launchCatching(errors) { interests.drop(1).collect { chosen -> groups.value = chosen.map { it.group }.toSet() } }
     }
 
     private fun restart() {
@@ -167,11 +167,11 @@ class DiscoverViewModel(
 
     private fun loadClosest() {
         closest.value = DiscoverContent.Loading
-        viewModelScope.launch {
+        viewModelScope.launchCatching(errors, onFailure = { closest.value = DiscoverContent.Failed(ErrorReporter.userText(it)) }) {
             val from = roughPosition() ?: position()
             if (from == null) {
                 closest.value = DiscoverContent.Failed("Turn on location to see places near you.")
-                return@launch
+                return@launchCatching
             }
             when (val result = places.near(from.lat, from.lon, CLOSEST_METRES, LIMIT)) {
                 is Outcome.Success -> {
@@ -190,11 +190,11 @@ class DiscoverViewModel(
     private fun loadPopular() {
         popularLoaded = true
         popular.value = DiscoverContent.Loading
-        viewModelScope.launch {
+        viewModelScope.launchCatching(errors, onFailure = { popular.value = DiscoverContent.Failed(ErrorReporter.userText(it)) }) {
             val from = roughPosition() ?: position()
             if (from == null) {
                 popular.value = DiscoverContent.Failed("Turn on location to see well known places around you.")
-                return@launch
+                return@launchCatching
             }
             repeat(POPULAR_TRIES) {
                 when (val result = places.popular(from.lat, from.lon)) {
@@ -208,13 +208,13 @@ class DiscoverViewModel(
                         popularItems.value = engine.popular(found, from)
                         city.value = found.firstNotNullOfOrNull { it.city }
                         popular.value = DiscoverContent.Ready(emptyList(), 0, 0.0)
-                        return@launch
+                        return@launchCatching
                     }
 
                     is Outcome.Failure -> {
                         popular.value = DiscoverContent.Failed("Well known places are not available right now. Try again in a minute.")
                         errors.log(result.error)
-                        return@launch
+                        return@launchCatching
                     }
                 }
             }
@@ -230,7 +230,13 @@ class DiscoverViewModel(
         loaded.value = DiscoverContent.Loading
         loading?.cancel()
         loadingMore.value = false
-        loading = viewModelScope.launch {
+        loading = viewModelScope.launchCatching(
+            errors,
+            onFailure = {
+                loadingMore.value = false
+                loaded.value = DiscoverContent.Failed(ErrorReporter.userText(it))
+            },
+        ) {
             checkVisits()
             val started = now()
             val where = async { roughPosition() }
@@ -244,7 +250,7 @@ class DiscoverViewModel(
             if (habits.visited.isEmpty()) {
                 all.value = emptyList()
                 loaded.value = DiscoverContent.NoHistory
-                return@launch
+                return@launchCatching
             }
             val near = where.await()
             Timber.i("History and position ready in %d ms", now() - started)
@@ -291,11 +297,11 @@ class DiscoverViewModel(
 
     fun onOrder(value: SortOrder) {
         order.value = value
-        if (value == SortOrder.Closest) viewModelScope.launch { here.value = position() }
+        if (value == SortOrder.Closest) viewModelScope.launchCatching(errors) { here.value = position() }
     }
 
     fun notNow(item: Recommendation) {
-        viewModelScope.launch {
+        viewModelScope.launchCatching(errors) {
             hidden.hide(HiddenPlaceEntity(item.place.id, now() + HIDE_MILLIS))
             justHidden.value = item
             feedback.record(studyType(item), FeedbackAction.Dismissed, item.place.category, item.novelty)
@@ -305,7 +311,7 @@ class DiscoverViewModel(
     fun undoHide() {
         val item = justHidden.value ?: return
         justHidden.value = null
-        viewModelScope.launch { hidden.unhide(item.place.id) }
+        viewModelScope.launchCatching(errors) { hidden.unhide(item.place.id) }
     }
 
     fun dismissUndo() {
@@ -314,12 +320,12 @@ class DiscoverViewModel(
 
     fun go(item: Recommendation) {
         opened = item
-        viewModelScope.launch { feedback.opened(studyType(item), item) }
+        viewModelScope.launchCatching(errors) { feedback.opened(studyType(item), item) }
     }
 
     fun routed() {
         val item = opened ?: return
-        viewModelScope.launch { feedback.record(studyType(item), FeedbackAction.Accepted, item.place.category, item.novelty) }
+        viewModelScope.launchCatching(errors) { feedback.record(studyType(item), FeedbackAction.Accepted, item.place.category, item.novelty) }
     }
 
     private fun studyType(item: Recommendation) = when (item.hook) {

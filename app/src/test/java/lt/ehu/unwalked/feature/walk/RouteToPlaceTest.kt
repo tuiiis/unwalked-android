@@ -169,4 +169,21 @@ class RouteToPlaceTest {
         val nearest = places.take(5).map { LatLon(it.lat, it.lon) }.toSet()
         assertEquals(nearest, stops)
     }
+
+    @Test
+    fun crashWhileBuildingShowsAnErrorInsteadOfClosingTheApp() = runTest {
+        val vm = RouteViewModel(
+            RouteRequest(4.0, RouteShape.Loop, RoutePreference.NewCells),
+            FakeHabitualSource(emptyMap(), emptyList()),
+            { throw IllegalStateException("database is locked") },
+            object : RouteRepository {
+                override suspend fun walking(waypoints: List<LatLon>): Outcome<RoutedPath> = Outcome.Success(RoutedPath(waypoints, 4_000.0))
+            },
+            FakePlacesRepository(Outcome.Success(emptyList())),
+            RoutePlanner(),
+            H3Core.newInstance(),
+            ErrorReporter(log = { _, _ -> }),
+        )
+        assertEquals(RouteUiState.Failed("Something went wrong. Try again."), vm.state.value)
+    }
 }

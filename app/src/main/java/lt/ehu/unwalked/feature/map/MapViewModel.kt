@@ -10,6 +10,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
@@ -17,9 +18,10 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
+import lt.ehu.unwalked.core.error.AppError
 import lt.ehu.unwalked.core.error.ErrorReporter
 import lt.ehu.unwalked.core.error.Outcome
+import lt.ehu.unwalked.core.error.launchCatching
 import lt.ehu.unwalked.core.ui.map.HeatCell
 import lt.ehu.unwalked.data.history.HistoryRepository
 import lt.ehu.unwalked.data.route.RouteRepository
@@ -96,13 +98,17 @@ class MapViewModel(
     }
 
     val state: StateFlow<MapUiState> = combine(base, streaks.onStart { emit(emptyList()) }) { ui, lines -> ui.copy(streaks = lines) }
+        .catch {
+            errors.log(AppError.Unexpected(it.message ?: it.javaClass.simpleName))
+            emit(MapUiState(loading = false))
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MapUiState())
 
     private val offRoute = OffRoute()
     private var rerouting = false
 
     init {
-        viewModelScope.launch {
+        viewModelScope.launchCatching(errors) {
             history.latestLiveFix.filterNotNull().distinctUntilChanged().collect { fix ->
                 val walk = activeWalk.value ?: return@collect
                 if (rerouting || !offRoute.update(fix, walk.path)) return@collect

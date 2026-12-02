@@ -9,6 +9,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
@@ -25,6 +26,7 @@ import lt.ehu.unwalked.domain.stats.PeriodStats
 import lt.ehu.unwalked.domain.stats.Periods
 import lt.ehu.unwalked.domain.stats.PlaceHabits
 import lt.ehu.unwalked.domain.stats.StatsCalculator
+import timber.log.Timber
 
 data class StatsUiState(
     val loading: Boolean = true,
@@ -66,6 +68,10 @@ class StatsViewModel(
         .flowOn(Dispatchers.Default)
 
     val state: StateFlow<StatsUiState> = combine(base, habits.onStart { emit(null) }) { ui, found -> ui.copy(places = found) }
+        .catch {
+            Timber.e(it, "Statistics failed")
+            emit(StatsUiState(loading = false))
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StatsUiState())
 
     fun select(value: Period) {

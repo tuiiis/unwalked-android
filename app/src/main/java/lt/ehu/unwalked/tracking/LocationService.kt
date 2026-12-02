@@ -19,24 +19,22 @@ import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
-import kotlinx.coroutines.launch
 import lt.ehu.unwalked.MainActivity
 import lt.ehu.unwalked.R
 import lt.ehu.unwalked.UnwalkedApplication
+import lt.ehu.unwalked.core.error.launchCatching
 import lt.ehu.unwalked.data.history.TrackPipeline
 import lt.ehu.unwalked.domain.tracking.Fix
 
 class LocationService : LifecycleService() {
     private val client by lazy { LocationServices.getFusedLocationProviderClient(this) }
-    private val pipeline by lazy {
-        val container = (application as UnwalkedApplication).container
-        TrackPipeline(container.database.tracks(), container.h3, "live")
-    }
+    private val container by lazy { (application as UnwalkedApplication).container }
+    private val pipeline by lazy { TrackPipeline(container.database.tracks(), container.h3, "live") }
 
     private val callback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
             val fixes = result.locations.map { Fix(it.time, it.latitude, it.longitude, it.accuracy) }
-            lifecycleScope.launch {
+            lifecycleScope.launchCatching(container.errors) {
                 fixes.forEach { pipeline.accept(it) }
                 checkVisits()
             }
@@ -47,7 +45,7 @@ class LocationService : LifecycleService() {
         super.onStartCommand(intent, flags, startId)
         if (intent?.action == ACTION_STOP) {
             client.removeLocationUpdates(callback)
-            lifecycleScope.launch { pipeline.finish() }
+            lifecycleScope.launchCatching(container.errors) { pipeline.finish() }
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
@@ -69,8 +67,7 @@ class LocationService : LifecycleService() {
         val now = System.currentTimeMillis()
         if (now - lastVisitCheck < VISIT_CHECK_MILLIS) return
         lastVisitCheck = now
-        val container = (application as UnwalkedApplication).container
-        runCatching { container.feedback.checkVisits(container.history.stays()) }
+        container.feedback.checkVisits(container.history.stays())
     }
 
     @SuppressLint("MissingPermission")

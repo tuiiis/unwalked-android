@@ -14,7 +14,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import java.io.File
-import kotlinx.coroutines.launch
+import lt.ehu.unwalked.core.error.launchCatching
 import lt.ehu.unwalked.core.ui.theme.DarkColors
 import lt.ehu.unwalked.core.ui.theme.LightColors
 import lt.ehu.unwalked.core.ui.theme.UnwalkedTheme
@@ -66,7 +66,7 @@ class MainActivity : ComponentActivity() {
         val name = intent.getStringExtra(EXTRA_IMPORT_TRACK) ?: return
         val file = File(filesDir, name)
         if (!file.exists()) return
-        lifecycleScope.launch {
+        lifecycleScope.launchCatching(container.errors) {
             val imported = container.history.importTrack(file.inputStream(), intent.getStringExtra(EXTRA_SOURCE) ?: "import")
             Timber.i("Imported %d fixes from %s", imported, name)
             if (imported > 0) container.dataVersion.value++

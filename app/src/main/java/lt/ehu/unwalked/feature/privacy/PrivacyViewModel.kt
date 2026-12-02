@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import lt.ehu.unwalked.core.error.ErrorReporter
+import lt.ehu.unwalked.core.error.launchCatching
 import lt.ehu.unwalked.data.auth.AuthRepository
 import lt.ehu.unwalked.data.feedback.FeedbackRepository
 import lt.ehu.unwalked.data.history.HistoryRepository
@@ -65,12 +66,12 @@ class PrivacyViewModel(
 
     fun setStudyConsent(value: Boolean) {
         preferences.setStudyConsent(value)
-        if (!value) viewModelScope.launch { outbox.clear() }
+        if (!value) viewModelScope.launchCatching(errors) { outbox.clear() }
     }
 
     fun setRetention(value: Retention) {
         preferences.setRetention(value)
-        viewModelScope.launch { history.applyRetention(value.days) }
+        viewModelScope.launchCatching(errors) { history.applyRetention(value.days) }
     }
 
     fun export(output: OutputStream) = work("export", "Your data was saved.", "Could not save your data. Try another folder.") { output.use { history.export(it) } }

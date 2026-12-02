@@ -277,4 +277,11 @@ class DiscoverViewModelTest {
         assertEquals(setOf(CategoryGroup.Nature), vm.state.first { it.content is DiscoverContent.Ready }.groups)
         assertEquals(listOf("Bernardine Garden"), vm.ready().items.map { it.place.name })
     }
+
+    @Test
+    fun crashWhileLoadingPlacesShowsAnErrorInsteadOfClosingTheApp() = runTest {
+        places.crash = IllegalStateException("database is locked")
+        val content = viewModel().state.first { it.content is DiscoverContent.Failed }.content
+        assertEquals(DiscoverContent.Failed("Something went wrong. Try again."), content)
+    }
 }

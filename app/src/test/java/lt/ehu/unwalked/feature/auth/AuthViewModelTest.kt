@@ -92,4 +92,15 @@ class AuthViewModelTest {
         vm.submit()
         assertEquals("No connection to the server. Check the internet and try again.", vm.state.value.formError)
     }
+
+    @Test
+    fun crashInTheRepositoryShowsAnErrorInsteadOfClosingTheApp() {
+        repository.crash = IllegalStateException("keystore is broken")
+        val vm = viewModel()
+        vm.onEmail("ona@example.test")
+        vm.onPassword("Unwalked-test-1")
+        vm.submit()
+        assertFalse(vm.state.value.submitting)
+        assertEquals("Something went wrong. Try again.", vm.state.value.formError)
+    }
 }

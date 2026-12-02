@@ -6,10 +6,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import lt.ehu.unwalked.core.error.AppError
 import lt.ehu.unwalked.core.error.ErrorReporter
 import lt.ehu.unwalked.core.error.Outcome
+import lt.ehu.unwalked.core.error.launchCatching
 import lt.ehu.unwalked.data.auth.AuthRepository
 import lt.ehu.unwalked.domain.validation.CredentialErrors
 import lt.ehu.unwalked.domain.validation.CredentialsValidator
@@ -54,7 +54,7 @@ class AuthViewModel(
         mutableState.update { it.copy(errors = found, submitted = true, formError = null) }
         if (!found.isValid) return
         mutableState.update { it.copy(submitting = true) }
-        viewModelScope.launch {
+        viewModelScope.launchCatching(errors, onFailure = ::failed) {
             val result = when (current.mode) {
                 AuthMode.SignIn -> auth.signIn(current.email, current.password)
                 AuthMode.Register -> auth.register(current.email, current.password)
@@ -62,6 +62,11 @@ class AuthViewModel(
             mutableState.update { it.copy(submitting = false) }
             if (result is Outcome.Failure) handle(result.error)
         }
+    }
+
+    private fun failed(error: AppError) {
+        mutableState.update { it.copy(submitting = false) }
+        handle(error)
     }
 
     private fun handle(error: AppError) {
