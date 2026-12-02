@@ -50,9 +50,9 @@ class RecommendationEngine(private val walkingMetresPerMinute: Double = 80.0, pr
     fun popular(places: List<PopularPlace>, here: HabitualPoint): List<Recommendation> = places
         .filter { it.name.isNotBlank() }
         .map { place ->
-            val id = -(place.locationId.toLongOrNull() ?: place.locationId.hashCode().toLong().let { if (it < 0) -it else it })
-            around(PlaceCandidate(id, place.name, place.category ?: "attraction", place.lat, place.lon, 0L), here, Hook.Popular)
-                .copy(popularity = Popularity(place.rating, place.reviews, place.ratingImageUrl, place.webUrl))
+            val id = -(place.id.removePrefix("Q").toLongOrNull() ?: place.id.hashCode().toLong().let { if (it < 0) -it else it })
+            around(PlaceCandidate(id, place.name, place.category, place.lat, place.lon, 0L), here, Hook.Popular)
+                .copy(popularity = Popularity(place.articles, place.wikipediaUrl, place.osmUrl))
         }
 
     private fun around(place: PlaceCandidate, here: HabitualPoint, hook: Hook): Recommendation {
@@ -83,9 +83,9 @@ class RecommendationEngine(private val walkingMetresPerMinute: Double = 80.0, pr
         }
         return when (order) {
             SortOrder.BestMatch -> filtered.sortedWith(
-                compareByDescending<Recommendation> { item -> interests.any { it.matches(item.place.category) } }
+                compareByDescending<Recommendation> { item -> interests.any { it.group == item.categoryGroup } }
                     .thenBy { it.hook.ordinal }
-                    .thenByDescending { it.popularity?.reviews ?: 0 }
+                    .thenByDescending { it.popularity?.articles ?: 0 }
                     .thenByDescending { it.timesPassed }
                     .thenBy { it.metresFromHabitual },
             )

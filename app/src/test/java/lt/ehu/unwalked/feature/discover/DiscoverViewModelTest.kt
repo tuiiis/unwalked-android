@@ -4,6 +4,7 @@ import com.uber.h3core.H3Core
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import lt.ehu.unwalked.core.error.AppError
 import lt.ehu.unwalked.core.error.ErrorReporter
 import lt.ehu.unwalked.core.error.Outcome
 import lt.ehu.unwalked.core.network.NetworkModule
@@ -127,7 +128,7 @@ class DiscoverViewModelTest {
         val vm = viewModel(history)
         assertEquals(2, vm.ready().items.size)
 
-        places.famous = Outcome.Success(listOf(PopularPlace("2", "Gediminas Tower", "attraction", home.lat, home.lon, 4.5, 4812, null, null, "Vilnius")))
+        places.famous = Outcome.Success(listOf(PopularPlace("Q2", "Gediminas Tower", "museum", home.lat, home.lon, 4812, null, "https://www.openstreetmap.org/node/2", "Vilnius")))
         vm.onTab(DiscoverTab.Popular)
         vm.state.first { it.city == "Vilnius" }
 
@@ -186,8 +187,8 @@ class DiscoverViewModelTest {
     fun popularLoadsOnlyWhenChosenAndKeepsTheMostReviewedFirst() = runTest {
         places.famous = Outcome.Success(
             listOf(
-                PopularPlace("1", "Quiet chapel", "attraction", home.lat, home.lon, 5.0, 12, null, null, "Vilnius"),
-                PopularPlace("2", "Gediminas Tower", "attraction", home.lat, home.lon, 4.5, 4812, null, null, "Vilnius"),
+                PopularPlace("Q1", "Quiet chapel", "museum", home.lat, home.lon, 12, null, "https://www.openstreetmap.org/node/1", "Vilnius"),
+                PopularPlace("Q2", "Gediminas Tower", "museum", home.lat, home.lon, 4812, null, "https://www.openstreetmap.org/node/2", "Vilnius"),
             ),
         )
         val vm = viewModel(tab = DiscoverTab.Closest)
@@ -203,8 +204,40 @@ class DiscoverViewModelTest {
     }
 
     @Test
+    fun popularAsksAgainWhileTheServerIsStillLooking() = runTest {
+        places.stillLooking = 2
+        places.famous = Outcome.Success(listOf(PopularPlace("Q2", "Gediminas Tower", "museum", home.lat, home.lon, 48, null, "https://www.openstreetmap.org/node/2", "Vilnius")))
+        val vm = viewModel(tab = DiscoverTab.Popular)
+
+        assertEquals(DiscoverContent.LoadingArea, vm.state.first { it.content == DiscoverContent.LoadingArea }.content)
+        assertEquals(listOf("Gediminas Tower"), vm.ready().items.map { it.place.name })
+        assertEquals(3, places.popularAsked)
+    }
+
+    @Test
+    fun popularGivesUpWhenTheServerKeepsLooking() = runTest {
+        places.stillLooking = Int.MAX_VALUE
+        val vm = viewModel(tab = DiscoverTab.Popular)
+
+        assertTrue((vm.state.first { it.content is DiscoverContent.Failed }.content as DiscoverContent.Failed).message.contains("longer than usual"))
+        assertEquals(24, places.popularAsked)
+    }
+
+    @Test
+    fun popularCanBeRetriedAfterAFailure() = runTest {
+        places.famous = Outcome.Failure(AppError.Server(null, "Wikidata did not answer."))
+        val vm = viewModel(tab = DiscoverTab.Popular)
+        vm.state.first { it.content is DiscoverContent.Failed }
+
+        places.famous = Outcome.Success(listOf(PopularPlace("Q2", "Gediminas Tower", "museum", home.lat, home.lon, 48, null, "https://www.openstreetmap.org/node/2", "Vilnius")))
+        vm.retry()
+
+        assertEquals(listOf("Gediminas Tower"), vm.ready().items.map { it.place.name })
+    }
+
+    @Test
     fun openingAPopularPlaceIsRecordedForThatTab() = runTest {
-        places.famous = Outcome.Success(listOf(PopularPlace("2", "Gediminas Tower", "attraction", home.lat, home.lon, 4.5, 4812, null, null, "Vilnius")))
+        places.famous = Outcome.Success(listOf(PopularPlace("Q2", "Gediminas Tower", "museum", home.lat, home.lon, 4812, null, "https://www.openstreetmap.org/node/2", "Vilnius")))
         val vm = viewModel(tab = DiscoverTab.Popular)
 
         vm.go(vm.ready().items.single())

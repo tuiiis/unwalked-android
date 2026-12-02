@@ -122,7 +122,6 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.coil.compose)
     implementation(libs.coil.network)
-    implementation(libs.coil.svg)
     implementation(libs.okhttp.logging)
     implementation(libs.maplibre)
     implementation(libs.h3)

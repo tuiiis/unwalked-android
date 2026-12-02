@@ -29,15 +29,14 @@ data class PlacesByCellsRequest(val cells: List<String>, val category: String? =
 
 @Serializable
 data class PopularPlaceDto(
-    val locationId: String,
+    val id: String,
     val name: String,
-    val category: String? = null,
+    val category: String,
     val lat: Double,
     val lon: Double,
-    val rating: Double? = null,
-    val reviews: Int = 0,
-    val ratingImageUrl: String? = null,
-    val webUrl: String? = null,
+    val articles: Int = 0,
+    val wikipediaUrl: String? = null,
+    val osmUrl: String,
     val city: String? = null,
 )
 

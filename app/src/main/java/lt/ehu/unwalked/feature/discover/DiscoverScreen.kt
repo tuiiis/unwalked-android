@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -28,14 +27,9 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Explore
-import androidx.compose.material.icons.outlined.LocalCafe
 import androidx.compose.material.icons.outlined.Map
-import androidx.compose.material.icons.outlined.Museum
-import androidx.compose.material.icons.outlined.Park
-import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SearchOff
-import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.TravelExplore
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Badge
@@ -59,7 +53,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -69,12 +62,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -85,9 +74,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
-import coil3.request.crossfade
 import kotlinx.coroutines.delay
 import lt.ehu.unwalked.core.ui.components.MessageState
 import lt.ehu.unwalked.core.ui.components.PlaceThumbnail
@@ -171,12 +157,11 @@ private fun Content(state: DiscoverUiState, actions: DiscoverActions, modifier: 
     when (val content = state.content) {
         DiscoverContent.Loading -> LoadingList(modifier)
 
-        DiscoverContent.LoadingArea -> MessageState(
-            Icons.Outlined.TravelExplore,
-            "Loading places for your area",
-            "This happens once for a new area and takes up to two minutes.",
-            modifier,
-        )
+        DiscoverContent.LoadingArea -> if (state.tab == DiscoverTab.Popular) {
+            MessageState(Icons.Outlined.TravelExplore, "Finding well known sights", "The first search in a new area takes up to a minute.", modifier)
+        } else {
+            MessageState(Icons.Outlined.TravelExplore, "Loading places for your area", "This happens once for a new area and takes up to two minutes.", modifier)
+        }
 
         DiscoverContent.NoHistory -> MessageState(
             Icons.Outlined.Explore,
@@ -199,7 +184,7 @@ private fun Content(state: DiscoverUiState, actions: DiscoverActions, modifier: 
                     Text(
                         when {
                             content.items.isEmpty() -> "No matches"
-                            state.tab == DiscoverTab.Popular -> "Most reviewed on Tripadvisor"
+                            state.tab == DiscoverTab.Popular -> "Best known sights within 2 km"
                             state.tab == DiscoverTab.Closest -> if (content.items.size == 1) "1 place within 1.5 km" else "${content.items.size} places within 1.5 km"
                             content.items.size == 1 -> "1 new place near where you walk"
                             else -> "${content.items.size} new places near where you walk"
@@ -217,7 +202,7 @@ private fun Content(state: DiscoverUiState, actions: DiscoverActions, modifier: 
 
                         state.tab == DiscoverTab.Closest -> MessageState(Icons.Outlined.SearchOff, "Nothing new within 1.5 km", "You have been to every place we know around you.")
 
-                        state.tab == DiscoverTab.Popular -> MessageState(Icons.Outlined.SearchOff, "No popular places here", "Tripadvisor has no reviewed attractions near you.")
+                        state.tab == DiscoverTab.Popular -> MessageState(Icons.Outlined.SearchOff, "No well known sights here", "Wikidata has no museums, monuments or parks within 2 km.")
 
                         content.radiusMetres < RecommendationEngine.WIDER_METRES -> MessageState(
                             Icons.Outlined.SearchOff,
@@ -233,7 +218,7 @@ private fun Content(state: DiscoverUiState, actions: DiscoverActions, modifier: 
             items(content.items, key = { it.place.id }) { item -> PlaceCard(item, actions, Modifier.animateItem()) }
             item {
                 Text(
-                    (if (state.tab == DiscoverTab.Popular) "Places and ratings: Tripadvisor\n" else "Places: Overture Maps Foundation, CDLA Permissive 2.0\n").trimEnd() + if (actions.photoCredit) "\nPhotos: Wikimedia Commons and Mapillary contributors, CC BY-SA" else "",
+                    (if (state.tab == DiscoverTab.Popular) "Places: Wikidata, CC0, and OpenStreetMap contributors, ODbL" else "Places: Overture Maps Foundation, CDLA Permissive 2.0") + if (actions.photoCredit) "\nPhotos: Wikimedia Commons and Mapillary contributors, CC BY-SA" else "",
                     style = MaterialTheme.typography.labelSmall,
                     color = Palette.Muted,
                     modifier = Modifier.padding(top = 8.dp),
@@ -319,17 +304,17 @@ private fun DiscoverTabs(state: DiscoverUiState, onTab: (DiscoverTab) -> Unit) {
 @Composable
 private fun Rating(popularity: Popularity) {
     val uri = LocalUriHandler.current
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        popularity.ratingImageUrl?.let { AsyncImage(it, contentDescription = "Rated ${popularity.rating} of 5", modifier = Modifier.height(16.dp).width(84.dp)) }
-        Text("${"%,d".format(java.util.Locale.US, popularity.reviews)} reviews", style = MaterialTheme.typography.bodySmall, color = Palette.Muted)
-        popularity.webUrl?.let { link ->
-            Text(
-                "Tripadvisor",
-                style = MaterialTheme.typography.labelMedium,
-                color = Palette.Accent,
-                modifier = Modifier.clickable(onClickLabel = "Open on Tripadvisor") { runCatching { uri.openUri(link) } }.padding(vertical = 4.dp),
-            )
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (popularity.articles > 1) {
+            Text("Wikipedia in ${popularity.articles} languages", style = MaterialTheme.typography.bodySmall, color = Palette.Muted)
         }
+        val link = popularity.wikipediaUrl ?: popularity.osmUrl
+        Text(
+            if (popularity.wikipediaUrl != null) "Read more" else "OpenStreetMap",
+            style = MaterialTheme.typography.labelMedium,
+            color = Palette.Accent,
+            modifier = Modifier.clickable(onClickLabel = "Open in the browser") { runCatching { uri.openUri(link) } }.padding(vertical = 4.dp),
+        )
     }
 }
 

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -13,7 +14,6 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import lt.ehu.unwalked.core.error.AppError
 import lt.ehu.unwalked.core.error.ErrorReporter
 import lt.ehu.unwalked.core.error.Outcome
 import lt.ehu.unwalked.data.feedback.FeedbackAction
@@ -193,22 +193,32 @@ class DiscoverViewModel(
         viewModelScope.launch {
             val from = roughPosition() ?: position()
             if (from == null) {
-                popular.value = DiscoverContent.Failed("Turn on location to see popular places around you.")
+                popular.value = DiscoverContent.Failed("Turn on location to see well known places around you.")
                 return@launch
             }
-            when (val result = places.popular(from.lat, from.lon)) {
-                is Outcome.Success -> {
-                    popularItems.value = engine.popular(result.value, from)
-                    city.value = result.value.firstNotNullOfOrNull { it.city }
-                    popular.value = DiscoverContent.Ready(emptyList(), 0, 0.0)
-                }
+            repeat(POPULAR_TRIES) {
+                when (val result = places.popular(from.lat, from.lon)) {
+                    is Outcome.Success -> {
+                        val found = result.value
+                        if (found == null) {
+                            popular.value = DiscoverContent.LoadingArea
+                            delay(POPULAR_RETRY_MILLIS)
+                            return@repeat
+                        }
+                        popularItems.value = engine.popular(found, from)
+                        city.value = found.firstNotNullOfOrNull { it.city }
+                        popular.value = DiscoverContent.Ready(emptyList(), 0, 0.0)
+                        return@launch
+                    }
 
-                is Outcome.Failure -> {
-                    val missing = result.error is AppError.NotFound || result.error is AppError.Server
-                    popular.value = DiscoverContent.Failed(if (missing) "Popular places from Tripadvisor are not available yet." else ErrorReporter.userText(result.error))
-                    errors.log(result.error)
+                    is Outcome.Failure -> {
+                        popular.value = DiscoverContent.Failed("Well known places are not available right now. Try again in a minute.")
+                        errors.log(result.error)
+                        return@launch
+                    }
                 }
             }
+            popular.value = DiscoverContent.Failed("Finding well known places takes longer than usual. Try again in a minute.")
         }
     }
 
@@ -326,6 +336,8 @@ class DiscoverViewModel(
         const val TYPE = "nearby_new_place"
         private const val LIMIT = 200
         private const val CLOSEST_METRES = 1_500.0
+        private const val POPULAR_TRIES = 24
+        private const val POPULAR_RETRY_MILLIS = 5_000L
         private const val HIDE_MILLIS = 90L * 24 * 60 * 60_000
     }
 }

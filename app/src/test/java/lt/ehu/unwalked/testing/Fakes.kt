@@ -40,12 +40,13 @@ class FakeAuthRepository(var result: Outcome<Unit> = Outcome.Success(Unit)) : Au
     override fun signOut() = Unit
 }
 
-class FakePlacesRepository(var result: Outcome<List<PlaceCandidate>>, var famous: Outcome<List<PopularPlace>> = Outcome.Success(emptyList())) : PlacesRepository {
+class FakePlacesRepository(var result: Outcome<List<PlaceCandidate>>, var famous: Outcome<List<PopularPlace>?> = Outcome.Success(emptyList())) : PlacesRepository {
     var requestedCells: List<String> = emptyList()
     var popularAsked = 0
+    var stillLooking = 0
     override suspend fun inCells(cells: List<String>, limit: Int): Outcome<List<PlaceCandidate>> = result.also { requestedCells = cells }
     override suspend fun near(lat: Double, lon: Double, radiusMetres: Double, limit: Int): Outcome<List<PlaceCandidate>> = result
-    override suspend fun popular(lat: Double, lon: Double): Outcome<List<PopularPlace>> = famous.also { popularAsked++ }
+    override suspend fun popular(lat: Double, lon: Double): Outcome<List<PopularPlace>?> = if (popularAsked++ < stillLooking) Outcome.Success(null) else famous
 }
 
 class FakeHabitualSource(var visited: Map<Long, Int>, private val centres: List<HabitualPoint>) : HabitualSource {
@@ -108,7 +109,7 @@ class FakeApi(var feedbackCode: Int = 201, var failWith: Exception? = null) : Un
     override suspend fun login(body: CredentialsRequest) = LoginResponse("token", "Bearer", "2030-01-01T00:00:00Z")
     override suspend fun placesNear(lat: Double, lon: Double, radius: Double, category: String?, limit: Int?) = emptyList<PlaceDto>()
     override suspend fun placesByCells(body: PlacesByCellsRequest) = emptyList<PlaceDto>()
-    override suspend fun popularPlaces(lat: Double, lon: Double) = emptyList<PopularPlaceDto>()
+    override suspend fun popularPlaces(lat: Double, lon: Double): Response<List<PopularPlaceDto>> = Response.success(emptyList())
     override suspend fun ensureArea(cell: String) = AreaDto(cell, "Ready")
     override suspend fun area(cell: String) = AreaDto(cell, "Ready")
     override suspend fun submitFeedback(body: FeedbackRequest): Response<Unit> {

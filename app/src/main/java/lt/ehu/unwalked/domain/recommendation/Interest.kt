@@ -9,8 +9,6 @@ enum class Interest(val group: CategoryGroup, private val earlier: Set<String>) 
 
     val label: String get() = group.label
 
-    fun matches(category: String): Boolean = CategoryGroup.of(category) == group
-
     companion object {
         fun stored(name: String): Interest? = entries.firstOrNull { it.name == name || name in it.earlier }
     }

@@ -5,6 +5,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import lt.ehu.unwalked.core.error.AppError
 import lt.ehu.unwalked.core.error.Outcome
 import lt.ehu.unwalked.core.error.map
 import lt.ehu.unwalked.core.network.PlacesByCellsRequest
@@ -19,7 +20,7 @@ interface PlacesRepository {
 
     suspend fun near(lat: Double, lon: Double, radiusMetres: Double, limit: Int): Outcome<List<PlaceCandidate>> = Outcome.Success(emptyList())
 
-    suspend fun popular(lat: Double, lon: Double): Outcome<List<PopularPlace>> = Outcome.Success(emptyList())
+    suspend fun popular(lat: Double, lon: Double): Outcome<List<PopularPlace>?> = Outcome.Success(emptyList())
 
     suspend fun prepareAreas(cells: List<String>, wait: Boolean = true, onLoading: () -> Unit = {}, onAreaReady: suspend () -> Unit = {}) = Unit
 }
@@ -73,9 +74,15 @@ class RemotePlacesRepository(
             is Outcome.Failure -> result
         }
 
-    override suspend fun popular(lat: Double, lon: Double): Outcome<List<PopularPlace>> =
+    override suspend fun popular(lat: Double, lon: Double): Outcome<List<PopularPlace>?> =
         when (val result = call { api.popularPlaces(lat, lon) }) {
-            is Outcome.Success -> Outcome.Success(result.value.map { PopularPlace(it.locationId, it.name, it.category, it.lat, it.lon, it.rating, it.reviews, it.ratingImageUrl, it.webUrl, it.city) })
+            is Outcome.Success -> when {
+                result.value.code() == STILL_LOOKING -> Outcome.Success(null)
+                result.value.isSuccessful -> Outcome.Success(result.value.body().orEmpty().map { PopularPlace(it.id, it.name, it.category, it.lat, it.lon, it.articles, it.wikipediaUrl, it.osmUrl, it.city) })
+                result.value.code() == UNAVAILABLE -> Outcome.Failure(AppError.Server(null, "Wikidata did not answer."))
+                else -> Outcome.Failure(AppError.Unexpected("HTTP ${result.value.code()}"))
+            }
+
             is Outcome.Failure -> result
         }
 
@@ -94,6 +101,8 @@ class RemotePlacesRepository(
 
     private companion object {
         const val AREA_RESOLUTION = 5
+        const val STILL_LOOKING = 202
+        const val UNAVAILABLE = 503
         const val MAX_AREAS = 7
         const val CELLS_PER_REQUEST = 100
         const val MAX_POLLS = 36

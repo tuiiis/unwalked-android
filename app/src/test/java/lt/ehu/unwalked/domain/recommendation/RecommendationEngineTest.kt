@@ -116,9 +116,10 @@ class RecommendationEngineTest {
 
     @Test
     fun interestTopicsMatchCatalogueCategories() {
-        assertEquals(listOf(Interest.Food), Interest.entries.filter { it.matches("coffee_shop") })
-        assertEquals(listOf(Interest.Parks), Interest.entries.filter { it.matches("botanical_garden") })
-        assertEquals(emptyList<Interest>(), Interest.entries.filter { it.matches("parking_lot") })
+        fun matching(category: String) = Interest.entries.filter { it.group == CategoryGroup.of(category) }
+        assertEquals(listOf(Interest.Food), matching("coffee_shop"))
+        assertEquals(listOf(Interest.Parks), matching("botanical_garden"))
+        assertEquals(emptyList<Interest>(), matching("parking_lot"))
     }
 
     @Test

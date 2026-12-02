@@ -25,7 +25,7 @@ interface UnwalkedApi {
     ): List<PlaceDto>
 
     @GET("api/v1/places/popular")
-    suspend fun popularPlaces(@Query("lat") lat: Double, @Query("lon") lon: Double): List<PopularPlaceDto>
+    suspend fun popularPlaces(@Query("lat") lat: Double, @Query("lon") lon: Double): Response<List<PopularPlaceDto>>
 
     @POST("api/v1/places/by-cells")
     suspend fun placesByCells(@Body body: PlacesByCellsRequest): List<PlaceDto>

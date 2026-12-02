@@ -9,18 +9,17 @@ data class PlaceCandidate(
     val cell: Long,
 )
 
-data class Popularity(val rating: Double?, val reviews: Int, val ratingImageUrl: String?, val webUrl: String?)
+data class Popularity(val articles: Int, val wikipediaUrl: String?, val osmUrl: String)
 
 data class PopularPlace(
-    val locationId: String,
+    val id: String,
     val name: String,
-    val category: String?,
+    val category: String,
     val lat: Double,
     val lon: Double,
-    val rating: Double?,
-    val reviews: Int,
-    val ratingImageUrl: String?,
-    val webUrl: String?,
+    val articles: Int,
+    val wikipediaUrl: String?,
+    val osmUrl: String,
     val city: String?,
 )
 
@@ -40,7 +39,7 @@ data class Recommendation(
         Hook.AroundTheCorner -> "A short turn off your usual route"
         Hook.JustBeyond -> "Just past where you usually turn"
         Hook.Nearby -> "A $walkingMinutes min walk from you"
-        Hook.Popular -> popularity?.let { "Rated ${it.rating ?: "-"} of 5 on Tripadvisor · ${"%,d".format(java.util.Locale.US, it.reviews)} reviews" } ?: "Popular on Tripadvisor"
+        Hook.Popular -> popularity?.articles?.takeIf { it > 0 }?.let { if (it == 1) "Wikipedia has an article about it" else "Wikipedia has articles about it in $it languages" } ?: "A well known sight nearby"
     }
     val badge: String get() = if (hook == Hook.Overlooked) "${hook.title} · passed $timesPassed times" else hook.title
     val detour: String get() = if (hook == Hook.Nearby || hook == Hook.Popular) "$walkingMinutes min walk" else "$walkingMinutes min off your route"
