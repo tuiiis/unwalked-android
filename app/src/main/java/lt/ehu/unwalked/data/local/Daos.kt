@@ -102,6 +102,9 @@ interface HiddenPlaceDao {
 
     @Query("DELETE FROM hidden_place WHERE placeId = :placeId")
     suspend fun unhide(placeId: Long)
+
+    @Query("DELETE FROM hidden_place")
+    suspend fun clear()
 }
 
 @Dao

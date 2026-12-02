@@ -28,6 +28,7 @@ flowchart LR
     stats -- "Open the map" --> map
     preview -- "Start walk" --> map
     privacy -- "Sign out" --> signin
+    privacy -- "Delete account" --> signin
 ```
 
 ## S1. Recording stopped

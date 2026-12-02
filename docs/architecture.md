@@ -80,7 +80,7 @@ Navigation Compose with type-safe routes (`navigation/Routes.kt`).
 | `Interests` | Topics the user likes, asked once after sign-in and from Data and privacy | none |
 | `Discover` | Places for you: search, filter menu with category and sort, list or map | `focusSearch` |
 | `PlacePreview` | One place on the map with its photo and a route to it | `id`, `name`, `category`, `reason`, `lat`, `lon` |
-| `Privacy` | Data and privacy settings, export, delete, sign out | none |
+| `Privacy` | Data and privacy settings, export, delete history, delete account, privacy policy, sign out | none |
 
 Map, Stats and Walk are bottom tabs. Switching tabs clears the back stack above the start screen, so Back from any tab returns to the map. The map stays at the bottom of the stack, so its ViewModel and the selected period survive the switch. Back from a place preview returns to the list it was opened from.
 

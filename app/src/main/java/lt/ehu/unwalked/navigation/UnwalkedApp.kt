@@ -44,6 +44,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -92,6 +93,7 @@ import lt.ehu.unwalked.feature.interests.InterestsScreen
 import lt.ehu.unwalked.feature.map.MapActions
 import lt.ehu.unwalked.feature.map.MapScreen
 import lt.ehu.unwalked.feature.map.MapViewModel
+import lt.ehu.unwalked.feature.privacy.PRIVACY_POLICY_URL
 import lt.ehu.unwalked.feature.privacy.PrivacyActions
 import lt.ehu.unwalked.feature.privacy.PrivacyScreen
 import lt.ehu.unwalked.feature.privacy.PrivacyViewModel
@@ -146,9 +148,10 @@ private fun AuthFlow(container: AppContainer) {
             AuthScreen(state, vm::onEmail, vm::onPassword, vm::onConfirmation, vm::submit, onSwitchMode = { nav.navigate(Register) })
         }
         composable<Register> {
+            val uri = LocalUriHandler.current
             val vm = rememberViewModel { AuthViewModel(AuthMode.Register, container.auth, container.errors) }
             val state by vm.state.collectAsStateWithLifecycle()
-            AuthScreen(state, vm::onEmail, vm::onPassword, vm::onConfirmation, vm::submit, onSwitchMode = { nav.popBackStack() })
+            AuthScreen(state, vm::onEmail, vm::onPassword, vm::onConfirmation, vm::submit, onSwitchMode = { nav.popBackStack() }, onPrivacyPolicy = { runCatching { uri.openUri(PRIVACY_POLICY_URL) } })
         }
     }
 }
@@ -374,11 +377,12 @@ private fun MainFlow(container: AppContainer) {
                     )
                 }
                 composable<Privacy> {
+                    val uri = LocalUriHandler.current
                     val context = LocalContext.current
                     val interests by container.preferences.interests.collectAsStateWithLifecycle()
                     val theme by container.preferences.theme.collectAsStateWithLifecycle()
                     val vm = rememberViewModel {
-                        PrivacyViewModel(container.preferences, container.history, container.auth, container.database.feedbackOutbox(), container.errors, { LocationService.stop(context) }, SampleWalks(container.routes), container::forgetDerived, { container.dataVersion.value++ }, StartingPoint(context.applicationContext)::guess)
+                        PrivacyViewModel(container.preferences, container.history, container.auth, container.database.feedbackOutbox(), container.database.hiddenPlaces(), container.errors, { LocationService.stop(context) }, SampleWalks(container.routes), container::forgetDerived, { container.dataVersion.value++ }, StartingPoint(context.applicationContext)::guess)
                     }
                     val state by vm.state.collectAsStateWithLifecycle()
                     val guessed by container.feedback.guessedVisits.collectAsStateWithLifecycle(emptyList())
@@ -402,6 +406,8 @@ private fun MainFlow(container: AppContainer) {
                             onCancelTask = vm::cancelTask,
                             onSample = vm::loadSample,
                             onSignOut = vm::signOut,
+                            onDeleteAccount = vm::deleteAccount,
+                            onPrivacyPolicy = { runCatching { uri.openUri(PRIVACY_POLICY_URL) } },
                             onInterests = { nav.navigate(Interests) },
                             onStudy = { nav.navigate(HelpStudy) },
                             unanswered = guessed.count { it.answer == null },

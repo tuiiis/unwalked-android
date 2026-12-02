@@ -40,7 +40,7 @@ object NetworkModule {
     private fun authInterceptor(tokens: TokenStore) = Interceptor { chain ->
         val request = chain.request()
         val token = tokens.read()?.takeUnless { it.isExpired(System.currentTimeMillis()) }
-        val needsToken = request.url.encodedPath.contains("/shares")
+        val needsToken = AUTHENTICATED.any { request.url.encodedPath.contains(it) }
         if (token != null && needsToken) {
             chain.proceed(request.newBuilder().header("Authorization", "Bearer ${token.value}").build())
         } else {
@@ -48,5 +48,6 @@ object NetworkModule {
         }
     }
 
+    private val AUTHENTICATED = listOf("/shares", "/account")
     private const val MAX_REQUESTS_PER_HOST = 12
 }

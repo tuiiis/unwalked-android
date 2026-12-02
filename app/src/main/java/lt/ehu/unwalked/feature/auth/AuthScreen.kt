@@ -3,6 +3,7 @@ package lt.ehu.unwalked.feature.auth
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -60,6 +61,7 @@ fun AuthScreen(
     onConfirmation: (String) -> Unit,
     onSubmit: () -> Unit,
     onSwitchMode: () -> Unit,
+    onPrivacyPolicy: () -> Unit = {},
 ) {
     val focus = LocalFocusManager.current
     val register = state.mode == AuthMode.Register
@@ -130,6 +132,15 @@ fun AuthScreen(
                 Icon(Icons.Outlined.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
                 Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 8.dp))
             }
+        }
+        if (register) {
+            Text(
+                "Your email and a password hash are stored to sign you in. To find places and routes, the app sends points and areas of the map to our server without your account. The map and place photos come from other services.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Palette.Muted,
+                modifier = Modifier.testTag("dataNotice"),
+            )
+            TextButton(onClick = onPrivacyPolicy, contentPadding = PaddingValues(0.dp), modifier = Modifier.testTag("privacyPolicy")) { Text("Privacy policy") }
         }
         Spacer(Modifier.height(4.dp))
         PrimaryButton(

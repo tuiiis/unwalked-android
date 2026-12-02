@@ -11,11 +11,13 @@ import lt.ehu.unwalked.core.network.SafeApiCall
 import lt.ehu.unwalked.core.network.UnwalkedApi
 import lt.ehu.unwalked.core.session.AccessToken
 import lt.ehu.unwalked.core.session.TokenStore
+import retrofit2.HttpException
 
 interface AuthRepository {
     val session: StateFlow<AccessToken?>
     suspend fun signIn(email: String, password: String): Outcome<Unit>
     suspend fun register(email: String, password: String): Outcome<Unit>
+    suspend fun deleteAccount(): Outcome<Unit>
     fun signOut()
 }
 
@@ -42,6 +44,11 @@ class RemoteAuthRepository(
             is Outcome.Success -> signIn(email, password)
             is Outcome.Failure -> created
         }
+
+    override suspend fun deleteAccount(): Outcome<Unit> = call {
+        val response = api.deleteAccount()
+        if (!response.isSuccessful) throw HttpException(response)
+    }
 
     override fun signOut() {
         tokens.clear()

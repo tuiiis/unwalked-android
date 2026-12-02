@@ -59,7 +59,7 @@ app/src/main/java/lt/ehu/unwalked/
 | Kind | Examples |
 |---|---|
 | Domain logic | `RecommendationEngineTest`, `RoutePlannerTest`, `OffRouteTest`, `StatsCalculatorTest`, `StayDetectorTest`, `CellAggregatorTest` |
-| ViewModels | `AuthViewModelTest`, `WalkViewModelTest`, `DiscoverViewModelTest`, `RouteToPlaceTest` |
+| ViewModels | `AuthViewModelTest`, `WalkViewModelTest`, `DiscoverViewModelTest`, `RouteToPlaceTest`, `DeleteAccountTest` |
 | Data and database | `TimelineImportTest` and `SampleWalksTest` on an in-memory Room database, `GoogleTimelineTest`, `FeedbackRepositoryTest` |
 | API client | `ApiErrorHandlingTest` and `AreaPreparationTest` run the real Retrofit client against MockWebServer |
 | UI | `AuthScreenTest`, `WalkScreenTest`, `MapScreenTest`, `PrivacyScreenTest` drive the real screens |

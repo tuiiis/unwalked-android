@@ -64,6 +64,8 @@ data class PrivacyActions(
     val onDelete: () -> Unit = {},
     val onSample: () -> Unit = {},
     val onSignOut: () -> Unit = {},
+    val onDeleteAccount: () -> Unit = {},
+    val onPrivacyPolicy: () -> Unit = {},
     val onInterests: () -> Unit = {},
     val onStudy: () -> Unit = {},
     val unanswered: Int = 0,
@@ -75,6 +77,7 @@ data class PrivacyActions(
 @Composable
 fun PrivacyScreen(state: PrivacyUiState, online: Boolean, actions: PrivacyActions) {
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    var confirmAccountDeletion by rememberSaveable { mutableStateOf(false) }
     var chooseRetention by rememberSaveable { mutableStateOf(false) }
     var chooseTheme by rememberSaveable { mutableStateOf(false) }
     var timelineGuide by rememberSaveable { mutableStateOf(false) }
@@ -132,6 +135,18 @@ fun PrivacyScreen(state: PrivacyUiState, online: Boolean, actions: PrivacyAction
             LinkRow("Your interests", actions.interests.ifEmpty { "Not chosen yet" }, onClick = actions.onInterests)
             Seam()
             LinkRow("Sign out", state.email ?: "", onClick = actions.onSignOut)
+            Seam()
+            LinkRow(
+                "Delete account",
+                if (online) "Your account and all data on this phone" else "Needs an internet connection",
+                color = MaterialTheme.colorScheme.error,
+                enabled = online && !state.busy,
+                onClick = { confirmAccountDeletion = true },
+                tag = "deleteAccount",
+            )
+        }
+        Group("About") {
+            LinkRow("Privacy policy", "What is collected, why and your rights", onClick = actions.onPrivacyPolicy, tag = "privacyPolicy")
         }
         Group("Developer options") {
             LinkRow("Generate sample walks", "Half a year of walks on real streets around you. Needs internet", enabled = !state.busy, onClick = actions.onSample)
@@ -181,6 +196,24 @@ fun PrivacyScreen(state: PrivacyUiState, online: Boolean, actions: PrivacyAction
                 ) { Text("Delete") }
             },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+        )
+    }
+    if (confirmAccountDeletion) {
+        AlertDialog(
+            onDismissRequest = { confirmAccountDeletion = false },
+            title = { Text("Delete your account?") },
+            text = { Text("Your account and shared achievements will be removed from the server, and all visits, walked streets, statistics and settings from this phone. Anonymous study answers already sent cannot be found or removed. This cannot be undone. Export your data first if you want a copy.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        confirmAccountDeletion = false
+                        actions.onDeleteAccount()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Palette.Danger, contentColor = Palette.OnDanger),
+                    modifier = Modifier.testTag("confirmDeleteAccount"),
+                ) { Text("Delete account") }
+            },
+            dismissButton = { TextButton(onClick = { confirmAccountDeletion = false }) { Text("Cancel") } },
         )
     }
     if (chooseRetention) {

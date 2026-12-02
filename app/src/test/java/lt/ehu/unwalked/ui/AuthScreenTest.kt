@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import lt.ehu.unwalked.core.error.AppError
@@ -32,12 +33,14 @@ class AuthScreenTest {
 
     private val repository = FakeAuthRepository()
 
+    private var policyOpened = 0
+
     private fun show(mode: AuthMode): AuthViewModel {
         val vm = AuthViewModel(mode, repository, ErrorReporter(log = { _, _ -> }))
         compose.setContent {
             UnwalkedTheme {
                 val state by vm.state.collectAsStateWithLifecycle()
-                AuthScreen(state, vm::onEmail, vm::onPassword, vm::onConfirmation, vm::submit, onSwitchMode = {})
+                AuthScreen(state, vm::onEmail, vm::onPassword, vm::onConfirmation, vm::submit, onSwitchMode = {}, onPrivacyPolicy = { policyOpened++ })
             }
         }
         return vm
@@ -77,5 +80,13 @@ class AuthScreenTest {
         compose.onNodeWithTag("submit").performClick()
         compose.onNodeWithTag("formError").assertIsDisplayed()
         compose.onNodeWithText("Email or password is incorrect.").assertIsDisplayed()
+    }
+
+    @Test
+    fun registrationSaysWhatIsCollectedAndLinksThePolicy() {
+        show(AuthMode.Register)
+        compose.onNodeWithTag("dataNotice").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("privacyPolicy").performScrollTo().performClick()
+        assertEquals(1, policyOpened)
     }
 }

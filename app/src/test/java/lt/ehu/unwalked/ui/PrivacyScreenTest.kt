@@ -2,8 +2,10 @@ package lt.ehu.unwalked.ui
 
 import android.app.Application
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -79,5 +81,34 @@ class PrivacyScreenTest {
         compose.onNodeWithText("Generating sample walks").assertIsDisplayed()
         compose.onNodeWithText("Cancel").performClick()
         assertEquals(1, cancelled)
+    }
+
+    @Test
+    fun accountIsDeletedOnlyAfterConfirmation() {
+        var deleted = 0
+        compose.setContent { UnwalkedTheme { PrivacyScreen(PrivacyUiState(), online = true, PrivacyActions(onDeleteAccount = { deleted++ })) } }
+
+        compose.onNodeWithTag("deleteAccount").performScrollTo().performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        assertEquals(0, deleted)
+        compose.onNodeWithTag("deleteAccount").performScrollTo().performClick()
+        compose.onNodeWithTag("confirmDeleteAccount").performClick()
+        assertEquals(1, deleted)
+    }
+
+    @Test
+    fun accountCannotBeDeletedOffline() {
+        compose.setContent { UnwalkedTheme { PrivacyScreen(PrivacyUiState(), online = false, PrivacyActions()) } }
+
+        compose.onNodeWithTag("deleteAccount").performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test
+    fun privacyPolicyStaysAvailable() {
+        var opened = 0
+        compose.setContent { UnwalkedTheme { PrivacyScreen(PrivacyUiState(), online = true, PrivacyActions(onPrivacyPolicy = { opened++ })) } }
+
+        compose.onNodeWithTag("privacyPolicy").performScrollTo().performClick()
+        assertEquals(1, opened)
     }
 }

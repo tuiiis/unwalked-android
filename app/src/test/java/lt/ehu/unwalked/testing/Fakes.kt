@@ -42,7 +42,12 @@ class FakeAuthRepository(var result: Outcome<Unit> = Outcome.Success(Unit), var 
         return result.also { calls += email to password }
     }
     override suspend fun register(email: String, password: String): Outcome<Unit> = result.also { calls += email to password }
-    override fun signOut() = Unit
+    var deletions = 0
+    var signOuts = 0
+    override suspend fun deleteAccount(): Outcome<Unit> = result.also { deletions++ }
+    override fun signOut() {
+        signOuts++
+    }
 }
 
 class FakePlacesRepository(var result: Outcome<List<PlaceCandidate>>, var famous: Outcome<List<PopularPlace>?> = Outcome.Success(emptyList())) : PlacesRepository {
@@ -74,6 +79,9 @@ class FakeHiddenPlaceDao : HiddenPlaceDao {
     override fun hiddenIds(now: Long): Flow<List<Long>> = entries.map { map -> map.filterValues { it > now }.keys.toList() }
     override suspend fun unhide(placeId: Long) {
         entries.value = entries.value - placeId
+    }
+    override suspend fun clear() {
+        entries.value = emptyMap()
     }
 }
 
@@ -116,6 +124,7 @@ class FakeApi(var feedbackCode: Int = 201, var failWith: Exception? = null) : Un
     val feedback = mutableListOf<FeedbackRequest>()
     override suspend fun register(body: CredentialsRequest) = RegisterResponse("id")
     override suspend fun login(body: CredentialsRequest) = LoginResponse("token", "Bearer", "2030-01-01T00:00:00Z")
+    override suspend fun deleteAccount(): Response<Unit> = Response.success(204, Unit)
     override suspend fun placesNear(lat: Double, lon: Double, radius: Double, category: String?, limit: Int?) = emptyList<PlaceDto>()
     override suspend fun placesByCells(body: PlacesByCellsRequest) = emptyList<PlaceDto>()
     override suspend fun popularPlaces(lat: Double, lon: Double): Response<List<PopularPlaceDto>> = Response.success(emptyList())

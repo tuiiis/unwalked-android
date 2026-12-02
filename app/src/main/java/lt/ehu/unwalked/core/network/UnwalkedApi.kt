@@ -2,6 +2,7 @@ package lt.ehu.unwalked.core.network
 
 import retrofit2.Response
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.PUT
@@ -14,6 +15,9 @@ interface UnwalkedApi {
 
     @POST("api/v1/auth/login")
     suspend fun login(@Body body: CredentialsRequest): LoginResponse
+
+    @DELETE("api/v1/account")
+    suspend fun deleteAccount(): Response<Unit>
 
     @GET("api/v1/places/near")
     suspend fun placesNear(

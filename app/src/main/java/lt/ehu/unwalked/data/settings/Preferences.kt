@@ -68,6 +68,17 @@ class Preferences(context: Context) {
         mutableSnoozedUntil.value = millis
     }
 
+    fun clear() {
+        prefs.edit().clear().apply()
+        mutableStudyConsent.value = false
+        mutableRetention.value = Retention.Forever
+        mutableRecording.value = false
+        mutableSnoozedUntil.value = 0L
+        mutableFoundSomethingNew.value = false
+        mutableTheme.value = ThemeMode.System
+        mutableInterests.value = emptySet()
+    }
+
     private fun save(key: String, value: Boolean, update: (Boolean) -> Unit) {
         prefs.edit().putBoolean(key, value).apply()
         update(value)

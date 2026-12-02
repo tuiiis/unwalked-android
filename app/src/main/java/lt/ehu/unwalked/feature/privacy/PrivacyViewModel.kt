@@ -8,19 +8,23 @@ import java.text.NumberFormat
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import lt.ehu.unwalked.core.error.ErrorReporter
+import lt.ehu.unwalked.core.error.Outcome
 import lt.ehu.unwalked.core.error.launchCatching
 import lt.ehu.unwalked.data.auth.AuthRepository
 import lt.ehu.unwalked.data.feedback.FeedbackRepository
 import lt.ehu.unwalked.data.history.HistoryRepository
 import lt.ehu.unwalked.data.history.SampleWalks
 import lt.ehu.unwalked.data.local.FeedbackOutboxDao
+import lt.ehu.unwalked.data.local.HiddenPlaceDao
 import lt.ehu.unwalked.data.settings.Preferences
 import lt.ehu.unwalked.data.settings.Retention
 import lt.ehu.unwalked.domain.route.LatLon
@@ -44,6 +48,7 @@ class PrivacyViewModel(
     private val history: HistoryRepository,
     private val auth: AuthRepository,
     private val outbox: FeedbackOutboxDao,
+    private val hidden: HiddenPlaceDao,
     private val errors: ErrorReporter,
     private val stopRecording: () -> Unit,
     private val sample: SampleWalks,
@@ -76,7 +81,37 @@ class PrivacyViewModel(
 
     fun export(output: OutputStream) = work("export", "Your data was saved.", "Could not save your data. Try another folder.") { output.use { history.export(it) } }
 
-    fun deleteAll() = work("delete history", "All location history was deleted.", "Could not delete the history. Try again.") {
+    fun deleteAll() = work("delete history", "All location history was deleted.", "Could not delete the history. Try again.") { eraseHistory() }
+
+    fun deleteAccount() {
+        if (busy.value) return
+        busy.value = true
+        viewModelScope.launchCatching(errors, onFailure = { errors.info("Your account was deleted, but some data is still on this phone. Uninstall the app to remove it.") }) {
+            try {
+                withContext(NonCancellable) { deleteAccountAndPhoneData() }
+            } finally {
+                busy.value = false
+            }
+        }
+    }
+
+    private suspend fun deleteAccountAndPhoneData() {
+        val deleted = auth.deleteAccount()
+        if (deleted is Outcome.Failure) {
+            errors.report(deleted.error, retry = ::deleteAccount)
+            return
+        }
+        try {
+            eraseHistory()
+            hidden.clear()
+            preferences.clear()
+            errors.info("Your account and the data on this phone were deleted.")
+        } finally {
+            auth.signOut()
+        }
+    }
+
+    private suspend fun eraseHistory() {
         stopRecording()
         preferences.setRecording(false)
         history.deleteAll()
