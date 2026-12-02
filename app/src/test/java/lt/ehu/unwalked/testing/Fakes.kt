@@ -15,6 +15,8 @@ import lt.ehu.unwalked.core.network.PlacesByCellsRequest
 import lt.ehu.unwalked.core.network.PopularPlaceDto
 import lt.ehu.unwalked.core.network.RegisterResponse
 import lt.ehu.unwalked.core.network.UnwalkedApi
+import lt.ehu.unwalked.core.network.WalkingRouteDto
+import lt.ehu.unwalked.core.network.WalkingRouteRequest
 import lt.ehu.unwalked.core.session.AccessToken
 import lt.ehu.unwalked.data.auth.AuthRepository
 import lt.ehu.unwalked.data.local.FeedbackOutboxDao
@@ -112,6 +114,7 @@ class FakeApi(var feedbackCode: Int = 201, var failWith: Exception? = null) : Un
     override suspend fun popularPlaces(lat: Double, lon: Double): Response<List<PopularPlaceDto>> = Response.success(emptyList())
     override suspend fun ensureArea(cell: String) = AreaDto(cell, "Ready")
     override suspend fun area(cell: String) = AreaDto(cell, "Ready")
+    override suspend fun walkingRoute(body: WalkingRouteRequest) = WalkingRouteDto(0.0, body.waypoints)
     override suspend fun submitFeedback(body: FeedbackRequest): Response<Unit> {
         failWith?.let { throw it }
         feedback += body

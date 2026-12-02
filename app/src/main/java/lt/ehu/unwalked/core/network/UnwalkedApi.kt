@@ -36,6 +36,9 @@ interface UnwalkedApi {
     @GET("api/v1/areas/{cell}")
     suspend fun area(@Path("cell") cell: String): AreaDto
 
+    @POST("api/v1/routes/walking")
+    suspend fun walkingRoute(@Body body: WalkingRouteRequest): WalkingRouteDto
+
     @POST("api/v1/feedback")
     suspend fun submitFeedback(@Body body: FeedbackRequest): Response<Unit>
 }

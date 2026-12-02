@@ -26,7 +26,6 @@ flowchart TB
     end
     service["tracking/LocationService<br/>foreground service, FusedLocationProvider"]
     api[("Unwalked API")]
-    osrm[("OSRM foot routing")]
     tiles[("OpenFreeMap vector tiles")]
     commons[("Wikidata and Wikimedia Commons")]
 
@@ -36,7 +35,6 @@ flowchart TB
     repos --> room
     repos --> net --> api
     repos --> session
-    repos --> osrm
     components --> tiles
     repos --> tiles
     repos --> commons

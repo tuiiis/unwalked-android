@@ -14,7 +14,7 @@
 | Tiles | OpenFreeMap (OpenStreetMap data) | Free vector tiles without a key for the demo build. Protomaps PMTiles remain the plan for an offline region pack |
 | Grid | Uber H3, resolution 11 | Hexagons of about 25 m edge, roughly a street segment. Equal neighbours make distance and coverage simple |
 | Location | Fused Location Provider in a foreground service | Balanced accuracy and battery use, keeps running when the app is closed |
-| Routing | OSRM foot profile at routing.openstreetmap.de | Free walking routes on OpenStreetMap |
+| Routing | OSRM foot profile at routing.openstreetmap.de, called by the Unwalked API | Free walking routes on OpenStreetMap, the phone never contacts the routing provider |
 | Walked streets | Own Mapbox Vector Tile decoder and street graph with A* search | The street network comes from the tiles the map already downloads, so snapping walks to streets needs no extra service or key. A small decoder for the one layer we need is lighter than a full geometry library |
 | Place photos | Wikidata and Wikimedia Commons, Mapillary as a fallback, Coil for loading | Free photos of the building itself with a clear licence. Coil is the Compose-native image loader |
 | Cities and countries | GeoNames cities15000 bundled with the app (CC BY 4.0) | Naming the cities of a walk works offline and sends no location to a third party |

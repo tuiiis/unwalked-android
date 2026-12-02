@@ -41,6 +41,15 @@ data class PopularPlaceDto(
 )
 
 @Serializable
+data class RoutePointDto(val lat: Double, val lon: Double)
+
+@Serializable
+data class WalkingRouteRequest(val waypoints: List<RoutePointDto>)
+
+@Serializable
+data class WalkingRouteDto(val distanceMeters: Double, val path: List<RoutePointDto>)
+
+@Serializable
 data class FeedbackRequest(
     val eventId: String,
     val recommendationType: String,
