@@ -24,6 +24,7 @@ flowchart LR
     walk -- "Build route" --> preview[Route preview]
     preview -- "Change" --> walk
     stats -- "Open the map" --> map
+    stats -- "Map button on the globe" --> map
     preview -- "Start walk" --> map
     privacy -- "Sign out" --> signin
     privacy -- "Delete account" --> signin
@@ -61,7 +62,11 @@ flowchart LR
 
 1. The Stats tab uses the same periods as the map
 2. It shows the cities and countries the walks were in, with flags and a globe, the distance walked with the next milestone, the walking pace with a playful label such as "Brisk walker", the time of day and the days of the week the user walks most, the favourite spots and the kinds of places nearby, and records such as the longest walk
-3. A period without walks shows a short message and a button back to the map
+3. The home city is drawn as a fog map where walked cells are clear, with the share explored within about 10 km of home. Street badges and the longest adventure with its route follow
+4. Zooming the globe into a visited country shows a map button in the corner. It opens the map at the most visited city of that country
+5. A period without walks shows a short message and a button back to the map
+
+On the map itself, zooming far out shows the visited cities as glowing dots.
 
 ## Sign in and registration
 
