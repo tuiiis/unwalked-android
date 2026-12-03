@@ -98,7 +98,30 @@ class RecommendationEngine(private val walkingMetresPerMinute: Double = 80.0, pr
         }
     }
 
+    fun mix(
+        recommendations: List<Recommendation>,
+        query: String,
+        groups: Set<CategoryGroup>,
+        order: SortOrder,
+        origin: HabitualPoint?,
+        here: HabitualPoint? = null,
+        interests: Set<Interest> = emptySet(),
+    ): List<Recommendation> {
+        val close = recommendations.filter { origin == null || GeoMath.distanceMeters(origin.lat, origin.lon, it.place.lat, it.place.lon) <= MIX_METRES }
+        val (famous, ordinary) = close.partition { it.hook == Hook.Popular }
+        val famousNames = famous.map { it.place.name.lowercase() }.toSet()
+        val known = filter(famous, query, groups, SortOrder.BestMatch).let { if (query.isBlank()) it.take(MIX_POPULAR) else it }
+        val rest = ordinary.filter { it.place.name.lowercase() !in famousNames }.sortedBy { it.hook == Hook.Nearby }.distinctBy { it.place.id }
+        if (order == SortOrder.Closest) return filter(rest + known, query, groups, order, here ?: origin)
+        return filter(rest, query, groups, order, here, interests).toMutableList().apply {
+            known.forEachIndexed { index, place -> add(minOf(size, 1 + index * MIX_STEP), place) }
+        }
+    }
+
     companion object {
+        const val MIX_METRES = 1_500.0
+        private const val MIX_POPULAR = 3
+        private const val MIX_STEP = 3
         const val MAX_METRES_FROM_USUAL = 500.0
         const val WIDER_METRES = 1000.0
         const val ON_THE_WAY_METRES = 60.0

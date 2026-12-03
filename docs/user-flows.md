@@ -17,11 +17,9 @@ flowchart LR
         walk[Walk]
     end
 
-    map -- "search bar" --> discover[Places for you]
-    map -- "Find something new" --> discover
     map -- "profile icon" --> privacy[Data and privacy]
-    discover -- "tap a place" --> place[Place preview]
-    place -- "Back" --> discover
+    map -- "tap a place on the map or in the list" --> place[Place preview]
+    place -- "Back" --> map
     place -- "Build a route here" --> preview
     walk -- "Build route" --> preview[Route preview]
     preview -- "Change" --> walk
@@ -41,10 +39,10 @@ flowchart LR
 ## S2. Place recommendation
 
 0. Right after signing in the app asks once what the user likes to find, from eleven topics such as coffee, museums or parks. "Skip for now" leaves it empty. The answer can be changed later under Data and privacy, Your interests
-1. The user picks a period on the map (month, quarter, year or all time) and taps "Find something new" or the search bar
-2. Places for you finds the streets the user walked in that period and loads places from the API within 500 m of them, skipping cells the user has already been to. When nothing is left, Look within 1 km repeats the search with a 1 km radius. Outside the preloaded Vilnius catalogue the app first asks the server to load the areas around the user from OpenStreetMap and shows "Loading places for your area" until the first one is ready. The list then appears and grows as the other areas finish
-3. Each place gets a plain label instead of a score: "Overlooked" for a place the user has walked past many times, "On your way" for one right on a usual street, "Around the corner" for a short turn off it, and "Just beyond" for one a little past where the user usually turns. Best match puts places that fit the user's interests first and then the strongest labels. Closest to me puts the places nearest to where the user is now first, or nearest to the usual streets when the position is unknown
-4. The user narrows the list with the search field and the filter button, which holds the category and the sort order. The map button shows all current recommendations as dots on the map, and tapping a dot opens the place
+1. The map shows a list of places at the bottom. Dragging it up, tapping its title or tapping "Find something new" opens it over the map, and Back closes it. The search and filter buttons are in the header of the open list and change both the list and the dots on the map
+2. The default list, For you, mixes three kinds of places within 1.5 km of the user: unvisited places within 500 m of the streets walked in the chosen period come first, then places close to the user, and up to three well known sights are spread among them. Without history only the last two are used. Outside the preloaded Vilnius catalogue the app first asks the server to load the areas around the user from OpenStreetMap, and the list grows as they finish
+3. Each place gets a plain label instead of a score: "Overlooked" for a place the user has walked past many times, "On your way" for one right on a usual street, "Around the corner" for a short turn off it, "Just beyond" for one a little past where the user usually turns, and "Near you" for one close to where the user is. Places that fit the user's interests come first
+4. The filter button offers For you, Popular or, with history, Near your usual routes, then place types and Closest first. When nothing is left near the usual routes, Look within 1 km repeats the search with a 1 km radius. A blue dot marks where the user is
 5. "Not now" hides the place for 90 days with a five second Undo
 6. Tapping a place opens its preview: the name in the search field at the top, the place on the map with the user's walks, its photo and the reason it was suggested. Back returns to the list. "Build a route here" plans a walking route from the current position to the place
 7. If the user agreed to help the study, each tap sends anonymous feedback with the place's novelty levels, and a later stop at an opened place sends a visit. Feedback that cannot be sent waits in an outbox and is retried with the same id. The details are in [Study analytics](study-analytics.md)

@@ -64,6 +64,12 @@ class RecommendationEngineTest {
     }
 
     @Test
+    fun famousPlaceIsExplainedWithoutCountingWikipediaPages() {
+        val famous = Recommendation(place(1, "Castle", "castle", 100.0), CategoryGroup.Culture, 100.0, 2, Hook.Popular, popularity = Popularity(32, "https://en.wikipedia.org/wiki/Castle", "https://www.openstreetmap.org/"))
+        assertEquals("A well known sight nearby", famous.reason)
+    }
+
+    @Test
     fun walkingMinutesRoundUpAtEightyMetresPerMinute() {
         val ranked = engine.rank(listOf(place(1, "Park", "park", 230.0)), emptySet(), listOf(home), emptySet())
         assertEquals(3, ranked.single().walkingMinutes)
@@ -133,5 +139,32 @@ class RecommendationEngineTest {
     fun severalGroupsCanBeShownAtOnce() {
         val ranked = engine.rank(listOf(place(1, "Corner cafe", "cafe", 30.0), place(2, "City museum", "history_museum", 400.0), place(3, "Green park", "park", 200.0)), emptySet(), listOf(home), emptySet())
         assertEquals(setOf("Corner cafe", "Green park"), engine.filter(ranked, "", setOf(CategoryGroup.Food, CategoryGroup.Nature), SortOrder.BestMatch).map { it.place.name }.toSet())
+    }
+
+    private fun known(id: Long, name: String, northMetres: Double, articles: Int) =
+        Recommendation(place(id, name, "museum", northMetres), CategoryGroup.Culture, northMetres, 1, Hook.Popular, popularity = Popularity(articles, null, "https://www.openstreetmap.org/"))
+
+    @Test
+    fun theMixPutsUsualRoutesFirstAndSpreadsThreeKnownPlaces() {
+        val routes = engine.rank((1L..4L).map { place(it, "Route $it", "cafe", 20.0 + it) }, emptySet(), listOf(home), emptySet())
+        val close = engine.near(listOf(place(1, "Route 1", "cafe", 21.0), place(9, "Close", "cafe", 900.0)), home, emptySet())
+        val famous = (1..4).map { known(-it.toLong(), "Known $it", 300.0, 100 - it) }
+        val mixed = engine.mix(routes + close + famous, "", emptySet(), SortOrder.BestMatch, home)
+        assertEquals(listOf("Route 1", "Known 1", "Route 2", "Route 3", "Known 2", "Route 4", "Close", "Known 3"), mixed.map { it.place.name })
+        assertEquals(Hook.OnYourWay, mixed.first().hook)
+    }
+
+    @Test
+    fun theMixLeavesOutPlacesFartherThanOneAndAHalfKilometres() {
+        val mixed = engine.mix(listOf(known(-1, "Far castle", 1_600.0, 99), known(-2, "Tower", 1_400.0, 5)), "", emptySet(), SortOrder.BestMatch, home)
+        assertEquals(listOf("Tower"), mixed.map { it.place.name })
+    }
+
+    @Test
+    fun searchingTheMixFindsEveryKnownPlaceOnce() {
+        val famous = (1..5).map { known(-it.toLong(), "Museum $it", 300.0, 100 - it) }
+        val same = engine.near(listOf(place(7, "museum 1", "museum", 300.0)), home, emptySet())
+        val found = engine.mix(same + famous, "museum", emptySet(), SortOrder.BestMatch, home)
+        assertEquals(listOf("Museum 1", "Museum 2", "Museum 3", "Museum 4", "Museum 5"), found.map { it.place.name })
     }
 }

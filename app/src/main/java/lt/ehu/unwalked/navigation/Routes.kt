@@ -16,8 +16,6 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object Walk
 
-@Serializable data class Discover(val focusSearch: Boolean = false)
-
 @Serializable data class RoutePreview(val kilometres: Double, val shape: String, val preference: String, val toLat: Double = Double.NaN, val toLon: Double = Double.NaN)
 
 @Serializable data class PlacePreview(val id: Long, val name: String, val category: String, val reason: String, val lat: Double, val lon: Double)

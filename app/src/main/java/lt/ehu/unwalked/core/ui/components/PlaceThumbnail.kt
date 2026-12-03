@@ -3,12 +3,8 @@ package lt.ehu.unwalked.core.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.LocalCafe
-import androidx.compose.material.icons.outlined.Museum
 import androidx.compose.material.icons.outlined.Park
 import androidx.compose.material.icons.outlined.Place
-import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -27,6 +23,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import lt.ehu.unwalked.core.ui.theme.Palette
+import lt.ehu.unwalked.core.ui.theme.SoftIcons
 import lt.ehu.unwalked.domain.recommendation.CategoryGroup
 
 @Composable
@@ -51,9 +48,9 @@ fun PlaceThumbnail(id: Long, group: CategoryGroup, photo: suspend () -> String?,
 }
 
 fun CategoryGroup.icon(): ImageVector = when (this) {
-    CategoryGroup.Food -> Icons.Outlined.LocalCafe
-    CategoryGroup.Nature -> Icons.Outlined.Park
-    CategoryGroup.Culture -> Icons.Outlined.Museum
-    CategoryGroup.Shops -> Icons.Outlined.Storefront
-    else -> Icons.Outlined.Place
+    CategoryGroup.Food -> SoftIcons.Food
+    CategoryGroup.Nature -> SoftIcons.Park
+    CategoryGroup.Culture -> SoftIcons.Culture
+    CategoryGroup.Shops -> SoftIcons.Shops
+    else -> SoftIcons.Place
 }

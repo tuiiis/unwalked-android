@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
@@ -23,6 +21,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import lt.ehu.unwalked.core.ui.theme.Palette
+import lt.ehu.unwalked.core.ui.theme.SoftIcons
 
 val TimelineExportSteps = listOf("Settings", "Location", "Location services", "Timeline", "Export Timeline data")
 
@@ -70,6 +69,6 @@ private fun StepRow(number: Int, label: String, last: Boolean) {
             color = if (last) Palette.Accent else Palette.Foreground,
             modifier = Modifier.weight(1f),
         )
-        if (!last) Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = Palette.Muted)
+        if (!last) Icon(SoftIcons.Next, contentDescription = null, tint = Palette.Muted)
     }
 }

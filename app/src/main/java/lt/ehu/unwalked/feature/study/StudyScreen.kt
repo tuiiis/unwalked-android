@@ -1,6 +1,5 @@
 package lt.ehu.unwalked.feature.study
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Star
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.outlined.Verified
@@ -35,19 +33,24 @@ import androidx.compose.ui.unit.dp
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import lt.ehu.unwalked.core.ui.components.LocalBottomBar
 import lt.ehu.unwalked.core.ui.components.MessageState
 import lt.ehu.unwalked.core.ui.components.PrimaryButton
 import lt.ehu.unwalked.core.ui.components.SecondaryButton
 import lt.ehu.unwalked.core.ui.components.readableWidth
 import lt.ehu.unwalked.core.ui.theme.LocalPalette
 import lt.ehu.unwalked.core.ui.theme.Palette
+import lt.ehu.unwalked.core.ui.theme.SoftIcons
+import lt.ehu.unwalked.core.ui.theme.glassBackdrop
+import lt.ehu.unwalked.core.ui.theme.softBackground
+import lt.ehu.unwalked.core.ui.theme.softCard
 import lt.ehu.unwalked.data.local.GuessedVisitEntity
 
 @Composable
 fun StudyScreen(visits: List<GuessedVisitEntity>, onBack: () -> Unit, onAnswer: (Long, Boolean, Int?) -> Unit) {
-    Column(Modifier.fillMaxSize().readableWidth().background(Palette.Background).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().glassBackdrop().softBackground().readableWidth().statusBarsPadding()) {
         Row(Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
+            IconButton(onClick = onBack) { Icon(SoftIcons.Back, contentDescription = "Back") }
             Text("Help my study", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
         }
         if (visits.isEmpty()) {
@@ -61,7 +64,7 @@ fun StudyScreen(visits: List<GuessedVisitEntity>, onBack: () -> Unit, onAnswer: 
         }
         LazyColumn(
             Modifier.weight(1f).testTag("guessedVisits"),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = LocalBottomBar.current + 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
@@ -73,7 +76,7 @@ fun StudyScreen(visits: List<GuessedVisitEntity>, onBack: () -> Unit, onAnswer: 
             }
             items(visits.sortedBy { it.answer != null }, key = { it.placeId }) { visit ->
                 Column(
-                    Modifier.fillMaxWidth().background(Palette.Panel, MaterialTheme.shapes.large).padding(14.dp),
+                    Modifier.fillMaxWidth().softCard(MaterialTheme.shapes.large).padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(visit.name, style = MaterialTheme.typography.titleSmall)

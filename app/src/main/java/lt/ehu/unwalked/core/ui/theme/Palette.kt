@@ -28,6 +28,7 @@ data class PaletteColors(
     val pin: Color,
     val onPin: Color,
     val heat: List<Color>,
+    val button: List<Color>,
     val isDark: Boolean,
 )
 
@@ -52,6 +53,7 @@ val DarkColors = PaletteColors(
     pin = Color(0xFFF5D27A),
     onPin = Color(0xFF1A1206),
     heat = listOf(Color(0xFF1F4E8C), Color(0xFF3B82D6), Color(0xFF8EC5FF), Color(0xFFEAF4FF)),
+    button = listOf(Color(0xFF8EC5FF), Color(0xFFEAF4FF)),
     isDark = true,
 )
 
@@ -76,6 +78,7 @@ val LightColors = PaletteColors(
     pin = Color(0xFFD97706),
     onPin = Color(0xFF1A1206),
     heat = listOf(Color(0xFFCFE1F7), Color(0xFF8EC5FF), Color(0xFF3B82D6), Color(0xFF1F4E8C)),
+    button = listOf(Color(0xFF1F4E8C), Color(0xFF2A6CC0)),
     isDark = false,
 )
 

@@ -19,6 +19,7 @@ class UnwalkedApplication : Application() {
         super.onCreate()
         if (BuildConfig.DEBUG) Timber.plant(Timber.DebugTree())
         container = AppContainer(this)
+        container.openLastAccount()
         MapLibre.getInstance(this)
         scope.launchCatching(container.errors) {
             container.history.applyRetention(container.preferences.retention.value.days)

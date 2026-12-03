@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,26 +26,24 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import lt.ehu.unwalked.core.ui.motion.Motion
 import lt.ehu.unwalked.core.ui.theme.Palette
+import lt.ehu.unwalked.core.ui.theme.softCard
 
 @Composable
 fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier
-            .background(Palette.Panel, MaterialTheme.shapes.large)
-            .padding(16.dp),
+            .softCard(MaterialTheme.shapes.large)
+            .padding(20.dp),
         content = content,
     )
 }
 
 @Composable
-fun StatTile(value: String, label: String, modifier: Modifier = Modifier) {
-    Column(
-        modifier
-            .background(Palette.PanelHigh, MaterialTheme.shapes.medium)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-    ) {
+fun StatTile(value: String, label: String, modifier: Modifier = Modifier, icon: ImageVector? = null) {
+    Column(modifier.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        icon?.let { Icon(it, contentDescription = null, tint = Palette.Accent, modifier = Modifier.padding(bottom = 4.dp).size(22.dp)) }
         AnimatedContent(value, transitionSpec = { Motion.counter(initialState.leadingNumber(), targetState.leadingNumber()) }, label = "stat") { shown ->
-            Text(shown, style = MaterialTheme.typography.titleLarge)
+            Text(shown, style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"))
         }
         Text(label, style = MaterialTheme.typography.bodySmall, color = Palette.Muted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }

@@ -82,4 +82,16 @@ class TimelineImportTest {
         assertEquals(added, database.tracks().pointCount("google"))
         assertTrue(added > 0)
     }
+
+    @Test
+    fun importingOlderWalksKeepsTheLastVisitOfAStreet() = runBlocking {
+        val tracks = database.tracks()
+        tracks.addPass(1L, 11, 2_000L)
+        tracks.addPass(1L, 11, 1_000L)
+
+        val cell = tracks.cellsNow(11).single()
+        assertEquals(2, cell.passes)
+        assertEquals(1_000L, cell.firstSeen)
+        assertEquals(2_000L, cell.lastSeen)
+    }
 }

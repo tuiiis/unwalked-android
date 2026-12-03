@@ -1,6 +1,5 @@
 package lt.ehu.unwalked.feature.privacy
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,9 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -48,8 +44,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import lt.ehu.unwalked.BuildConfig
+import lt.ehu.unwalked.core.ui.components.LocalBottomBar
 import lt.ehu.unwalked.core.ui.components.readableWidth
 import lt.ehu.unwalked.core.ui.theme.Palette
+import lt.ehu.unwalked.core.ui.theme.SoftIcons
+import lt.ehu.unwalked.core.ui.theme.glassBackdrop
+import lt.ehu.unwalked.core.ui.theme.softBackground
+import lt.ehu.unwalked.core.ui.theme.softCard
 import lt.ehu.unwalked.data.settings.Retention
 import lt.ehu.unwalked.data.settings.ThemeMode
 
@@ -81,9 +82,9 @@ fun PrivacyScreen(state: PrivacyUiState, online: Boolean, actions: PrivacyAction
     var chooseRetention by rememberSaveable { mutableStateOf(false) }
     var chooseTheme by rememberSaveable { mutableStateOf(false) }
     var timelineGuide by rememberSaveable { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().readableWidth().background(Palette.Background).statusBarsPadding().verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxSize().glassBackdrop().softBackground().readableWidth().statusBarsPadding().verticalScroll(rememberScrollState())) {
         Row(Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = actions.onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
+            IconButton(onClick = actions.onBack) { Icon(SoftIcons.Back, contentDescription = "Back") }
             Text("Data and privacy", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
         }
         Group("History") {
@@ -157,7 +158,7 @@ fun PrivacyScreen(state: PrivacyUiState, online: Boolean, actions: PrivacyAction
             color = Palette.Muted,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
         )
-        Spacer(Modifier.height(96.dp))
+        Spacer(Modifier.height(LocalBottomBar.current + 24.dp))
     }
     if (timelineGuide) {
         TimelineGuide(
@@ -257,11 +258,11 @@ private fun <T> ChoiceDialog(title: String, options: List<T>, selected: T, label
 @Composable
 private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
     SectionTitle(title)
-    Column(Modifier.padding(horizontal = 16.dp).clip(MaterialTheme.shapes.large).background(Palette.Panel), content = content)
+    Column(Modifier.padding(horizontal = 16.dp).clip(MaterialTheme.shapes.large).softCard(MaterialTheme.shapes.large), content = content)
 }
 
 @Composable
-private fun Seam() = HorizontalDivider(color = Palette.PanelHigh, modifier = Modifier.padding(start = 16.dp))
+private fun Seam() = HorizontalDivider(color = Palette.Outline.copy(alpha = 0.2f), modifier = Modifier.padding(start = 16.dp))
 
 @Composable
 private fun SectionTitle(text: String) {
@@ -312,6 +313,6 @@ private fun LinkRow(
             Text(title, style = MaterialTheme.typography.titleSmall, color = if (enabled) color else color.copy(alpha = 0.45f))
             if (subtitle.isNotEmpty()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Palette.Muted)
         }
-        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = Palette.Muted)
+        Icon(SoftIcons.Next, contentDescription = null, tint = Palette.Muted)
     }
 }

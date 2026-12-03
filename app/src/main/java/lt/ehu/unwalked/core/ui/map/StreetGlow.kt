@@ -212,6 +212,8 @@ object StreetGlow {
         }
     }
 
+    fun routeLine(path: List<LatLon>): List<LatLon> = smoothLine(densify(path, ROUTE_STEP_METRES))
+
     private fun smoothLine(points: List<LatLon>): List<LatLon> {
         var current = points
         repeat(SMOOTH_PASSES) { current = smoothTrack(current) }
@@ -504,6 +506,7 @@ object StreetGlow {
     private const val HOOK_COS = -0.2
     private const val TOUCHING_METRES = 0.5
     private const val SMOOTH_PASSES = 3
+    private const val ROUTE_STEP_METRES = 4.0
     private const val OFF_STREET_MIN_METRES = 50.0
     private const val PRUNE_PASSES = 2
     private const val CORNER_PASSES = 2

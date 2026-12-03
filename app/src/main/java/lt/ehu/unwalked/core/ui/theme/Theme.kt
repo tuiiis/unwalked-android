@@ -10,11 +10,15 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import lt.ehu.unwalked.R
 
 private fun darkScheme(p: PaletteColors) = darkColorScheme(
     primary = p.accent,
@@ -76,27 +80,37 @@ private fun lightScheme(p: PaletteColors) = lightColorScheme(
     inverseOnSurface = p.background,
 )
 
-private val roboto = FontFamily.Default
+@OptIn(ExperimentalTextApi::class)
+private fun nunito(weight: FontWeight) = Font(R.font.nunito, weight, variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight)))
+
+private val nunito = FontFamily(nunito(FontWeight.Normal), nunito(FontWeight.Medium), nunito(FontWeight.SemiBold), nunito(FontWeight.Bold))
+
+private fun style(size: Int, line: Int, weight: FontWeight = FontWeight.Medium) = TextStyle(fontFamily = nunito, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp)
 
 private val typography = Typography(
-    headlineSmall = TextStyle(fontFamily = roboto, fontWeight = FontWeight.Medium, fontSize = 24.sp, lineHeight = 30.sp),
-    titleLarge = TextStyle(fontFamily = roboto, fontWeight = FontWeight.Medium, fontSize = 22.sp, lineHeight = 28.sp),
-    titleMedium = TextStyle(fontFamily = roboto, fontWeight = FontWeight.Medium, fontSize = 17.sp, lineHeight = 22.sp),
-    titleSmall = TextStyle(fontFamily = roboto, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 20.sp),
-    bodyLarge = TextStyle(fontFamily = roboto, fontSize = 16.sp, lineHeight = 22.sp),
-    bodyMedium = TextStyle(fontFamily = roboto, fontSize = 14.sp, lineHeight = 20.sp),
-    bodySmall = TextStyle(fontFamily = roboto, fontSize = 14.sp, lineHeight = 20.sp),
-    labelLarge = TextStyle(fontFamily = roboto, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 20.sp),
-    labelMedium = TextStyle(fontFamily = roboto, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 18.sp),
-    labelSmall = TextStyle(fontFamily = roboto, fontSize = 14.sp, lineHeight = 18.sp),
+    displayLarge = style(56, 62),
+    displayMedium = style(56, 62),
+    displaySmall = style(48, 54),
+    headlineLarge = style(32, 38, FontWeight.SemiBold),
+    headlineMedium = style(30, 36, FontWeight.SemiBold),
+    headlineSmall = style(26, 32, FontWeight.SemiBold),
+    titleLarge = style(24, 30, FontWeight.SemiBold),
+    titleMedium = style(18, 24, FontWeight.SemiBold),
+    titleSmall = style(16, 22, FontWeight.SemiBold),
+    bodyLarge = style(16, 24),
+    bodyMedium = style(15, 22),
+    bodySmall = style(14, 21),
+    labelLarge = style(15, 20, FontWeight.Bold),
+    labelMedium = style(14, 18, FontWeight.SemiBold),
+    labelSmall = style(13, 18, FontWeight.SemiBold),
 )
 
 private val shapes = Shapes(
-    extraSmall = RoundedCornerShape(14.dp),
-    small = RoundedCornerShape(14.dp),
-    medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(28.dp),
+    extraSmall = RoundedCornerShape(18.dp),
+    small = RoundedCornerShape(18.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(28.dp),
+    extraLarge = RoundedCornerShape(32.dp),
 )
 
 @Composable

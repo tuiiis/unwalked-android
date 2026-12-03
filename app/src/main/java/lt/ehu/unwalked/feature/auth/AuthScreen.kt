@@ -18,7 +18,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -52,6 +51,8 @@ import lt.ehu.unwalked.core.ui.components.PrimaryButton
 import lt.ehu.unwalked.core.ui.components.readableWidth
 import lt.ehu.unwalked.core.ui.motion.Motion
 import lt.ehu.unwalked.core.ui.theme.Palette
+import lt.ehu.unwalked.core.ui.theme.SoftIcons
+import lt.ehu.unwalked.core.ui.theme.softBackground
 
 @Composable
 fun AuthScreen(
@@ -68,6 +69,7 @@ fun AuthScreen(
     Column(
         Modifier
             .fillMaxSize()
+            .softBackground()
             .readableWidth()
             .systemBarsPadding()
             .imePadding()
@@ -76,7 +78,7 @@ fun AuthScreen(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Spacer(Modifier.height(48.dp))
-        Icon(Icons.AutoMirrored.Outlined.DirectionsWalk, contentDescription = null, tint = Palette.Accent, modifier = Modifier.size(40.dp))
+        Icon(SoftIcons.Walk, contentDescription = null, tint = Palette.Accent, modifier = Modifier.size(40.dp))
         Text(if (register) "Create an account" else "Welcome to Unwalked", style = MaterialTheme.typography.headlineSmall)
         Text(
             if (register) {

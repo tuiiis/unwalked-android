@@ -13,6 +13,7 @@ import lt.ehu.unwalked.data.feedback.FeedbackRepository
 import lt.ehu.unwalked.domain.recommendation.CandidateCells
 import lt.ehu.unwalked.domain.recommendation.CategoryGroup
 import lt.ehu.unwalked.domain.recommendation.HabitualPoint
+import lt.ehu.unwalked.domain.recommendation.Hook
 import lt.ehu.unwalked.domain.recommendation.Interest
 import lt.ehu.unwalked.domain.recommendation.PlaceCandidate
 import lt.ehu.unwalked.domain.recommendation.PopularPlace
@@ -124,23 +125,20 @@ class DiscoverViewModelTest {
 
     @Test
     fun deletingAllHistoryClearsThePlaces() = runTest {
+        places.famous = Outcome.Success(listOf(PopularPlace("Q2", "Gediminas Tower", "museum", home.lat, home.lon, 4812, null, "https://www.openstreetmap.org/node/2", "Vilnius")))
         val history = FakeHabitualSource(mapOf(homeCell to 4), listOf(home))
         val vm = viewModel(history)
         assertEquals(2, vm.ready().items.size)
 
-        places.famous = Outcome.Success(listOf(PopularPlace("Q2", "Gediminas Tower", "museum", home.lat, home.lon, 4812, null, "https://www.openstreetmap.org/node/2", "Vilnius")))
         vm.onTab(DiscoverTab.Popular)
         vm.state.first { it.city == "Vilnius" }
 
         history.visited = emptyMap()
         dataVersion.value++
 
-        val after = vm.state.first { it.tab == DiscoverTab.Closest && it.content is DiscoverContent.Ready && it.city == null }
-        assertEquals(listOf(DiscoverTab.Closest, DiscoverTab.Popular), after.tabs)
-        assertEquals(3, (after.content as DiscoverContent.Ready).items.size)
-        vm.onTab(DiscoverTab.Popular)
-        vm.state.first { it.city == "Vilnius" }
-        assertEquals(2, places.popularAsked)
+        val after = vm.state.first { it.tab == DiscoverTab.ForYou && it.content is DiscoverContent.Ready && DiscoverTab.NewForYou !in it.tabs }
+        assertEquals(listOf(DiscoverTab.ForYou, DiscoverTab.Popular), after.tabs)
+        assertEquals(listOf("Home bakery", "Gediminas Tower", "Cat Cafe", "Bernardine Garden"), (after.content as DiscoverContent.Ready).items.map { it.place.name })
     }
 
     @Test
@@ -174,33 +172,28 @@ class DiscoverViewModelTest {
     }
 
     @Test
-    fun closestIsTheFirstTabAndWorksWithoutHistory() = runTest {
-        val vm = viewModel(FakeHabitualSource(emptyMap(), emptyList()), DiscoverTab.Closest)
+    fun theDefaultListWorksWithoutHistory() = runTest {
+        val vm = viewModel(FakeHabitualSource(emptyMap(), emptyList()), DiscoverTab.ForYou)
 
         val state = vm.state.first { it.content is DiscoverContent.Ready }
-        assertEquals(DiscoverTab.Closest, DiscoverUiState().tab)
-        assertEquals(listOf(DiscoverTab.Closest, DiscoverTab.Popular), state.tabs)
+        assertEquals(listOf(DiscoverTab.ForYou, DiscoverTab.Popular), state.tabs)
         assertEquals(listOf("Home bakery", "Cat Cafe", "Bernardine Garden"), (state.content as DiscoverContent.Ready).items.map { it.place.name })
     }
 
     @Test
-    fun popularLoadsOnlyWhenChosenAndKeepsTheMostReviewedFirst() = runTest {
+    fun popularKeepsTheMostReviewedFirst() = runTest {
         places.famous = Outcome.Success(
             listOf(
                 PopularPlace("Q1", "Quiet chapel", "museum", home.lat, home.lon, 12, null, "https://www.openstreetmap.org/node/1", "Vilnius"),
                 PopularPlace("Q2", "Gediminas Tower", "museum", home.lat, home.lon, 4812, null, "https://www.openstreetmap.org/node/2", "Vilnius"),
             ),
         )
-        val vm = viewModel(tab = DiscoverTab.Closest)
-        vm.ready()
-        assertEquals(0, places.popularAsked)
-
-        vm.onTab(DiscoverTab.Popular)
+        val vm = viewModel(tab = DiscoverTab.Popular)
 
         val state = vm.state.first { it.tab == DiscoverTab.Popular && it.content is DiscoverContent.Ready }
         assertEquals(listOf("Gediminas Tower", "Quiet chapel"), (state.content as DiscoverContent.Ready).items.map { it.place.name })
         assertEquals("Vilnius", state.city)
-        assertEquals(listOf(DiscoverTab.Closest, DiscoverTab.Popular, DiscoverTab.NewForYou), state.tabs)
+        assertEquals(DiscoverTab.entries.toList(), state.tabs)
     }
 
     @Test
@@ -248,16 +241,33 @@ class DiscoverViewModelTest {
     }
 
     @Test
-    fun newWalksOpenTheNewForYouTab() = runTest {
+    fun newWalksBringPlacesNearThemIntoTheDefaultList() = runTest {
         val history = FakeHabitualSource(emptyMap(), listOf(home))
-        val vm = viewModel(history, DiscoverTab.Closest)
-        vm.state.first { it.content is DiscoverContent.Ready }
+        val vm = viewModel(history, DiscoverTab.ForYou)
+        assertEquals(setOf(Hook.Nearby), vm.ready().items.map { it.hook }.toSet())
 
         history.visited = mapOf(homeCell to 4)
         dataVersion.value++
 
-        val after = vm.state.first { it.tab == DiscoverTab.NewForYou && it.content is DiscoverContent.Ready }
+        val after = vm.state.first { state -> (state.content as? DiscoverContent.Ready)?.items?.any { it.hook == Hook.OnYourWay || it.hook == Hook.AroundTheCorner } == true }
         assertEquals(listOf("Cat Cafe", "Bernardine Garden"), (after.content as DiscoverContent.Ready).items.map { it.place.name })
+    }
+
+    @Test
+    fun everyPlaceInTheDefaultListKeepsItsStudyType() = runTest {
+        places.famous = Outcome.Success(listOf(PopularPlace("Q2", "Gediminas Tower", "museum", home.lat + 0.001, home.lon, 48, null, "https://www.openstreetmap.org/node/2", "Vilnius")))
+        val vm = viewModel(tab = DiscoverTab.ForYou)
+        val items = vm.ready().items
+
+        assertEquals(listOf("Cat Cafe", "Gediminas Tower", "Bernardine Garden"), items.map { it.place.name })
+        items.forEach(vm::go)
+        assertEquals(listOf("nearby_new_place", "popular_place", "nearby_new_place"), api.feedback.map { it.recommendationType })
+    }
+
+    @Test
+    fun theDefaultListSurvivesFailedPopularPlaces() = runTest {
+        places.famous = Outcome.Failure(AppError.Server(null, "Wikidata did not answer."))
+        assertEquals(listOf("Cat Cafe", "Bernardine Garden"), viewModel(tab = DiscoverTab.ForYou).ready().items.map { it.place.name })
     }
 
     @Test

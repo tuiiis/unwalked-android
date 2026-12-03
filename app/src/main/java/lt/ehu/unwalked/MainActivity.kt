@@ -1,6 +1,7 @@
 package lt.ehu.unwalked
 
 import android.content.Intent
+import android.graphics.Color.TRANSPARENT
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -10,13 +11,10 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import java.io.File
 import lt.ehu.unwalked.core.error.launchCatching
-import lt.ehu.unwalked.core.ui.theme.DarkColors
-import lt.ehu.unwalked.core.ui.theme.LightColors
 import lt.ehu.unwalked.core.ui.theme.UnwalkedTheme
 import lt.ehu.unwalked.data.feedback.VisitQuestions
 import lt.ehu.unwalked.data.settings.ThemeMode
@@ -25,26 +23,21 @@ import timber.log.Timber
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.auto(LightColors.background.toArgb(), DarkColors.background.toArgb()),
-            navigationBarStyle = SystemBarStyle.auto(LightColors.panel.toArgb(), DarkColors.panel.toArgb()),
-        )
+        enableEdgeToEdge(SystemBarStyle.auto(TRANSPARENT, TRANSPARENT), SystemBarStyle.auto(TRANSPARENT, TRANSPARENT))
         super.onCreate(savedInstanceState)
         val container = (application as UnwalkedApplication).container
         if (BuildConfig.DEBUG) importTrack(container, intent)
         askVisit(container, intent)
         setContent {
-            val mode by container.preferences.theme.collectAsStateWithLifecycle()
+            val mode by container.theme.theme.collectAsStateWithLifecycle()
             val dark = when (mode) {
                 ThemeMode.System -> isSystemInDarkTheme()
                 ThemeMode.Light -> false
                 ThemeMode.Dark -> true
             }
             LaunchedEffect(dark) {
-                enableEdgeToEdge(
-                    statusBarStyle = if (dark) SystemBarStyle.dark(DarkColors.background.toArgb()) else SystemBarStyle.light(LightColors.background.toArgb(), DarkColors.background.toArgb()),
-                    navigationBarStyle = if (dark) SystemBarStyle.dark(DarkColors.panel.toArgb()) else SystemBarStyle.light(LightColors.panel.toArgb(), DarkColors.panel.toArgb()),
-                )
+                val bars = if (dark) SystemBarStyle.dark(TRANSPARENT) else SystemBarStyle.light(TRANSPARENT, TRANSPARENT)
+                enableEdgeToEdge(bars, bars)
             }
             UnwalkedTheme(dark) {
                 UnwalkedApp(container)

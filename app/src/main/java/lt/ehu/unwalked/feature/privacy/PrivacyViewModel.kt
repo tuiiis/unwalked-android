@@ -54,7 +54,10 @@ class PrivacyViewModel(
     private val sample: SampleWalks,
     private val forgetAreas: suspend () -> Unit = {},
     private val changed: () -> Unit = {},
+    private val endWalk: () -> Unit = {},
     private val startingPoint: suspend () -> LatLon? = { null },
+    private val discardRecording: () -> Unit = stopRecording,
+    private val restart: () -> Unit = {},
     private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
     private val busy = MutableStateFlow(false)
@@ -81,7 +84,10 @@ class PrivacyViewModel(
 
     fun export(output: OutputStream) = work("export", "Your data was saved.", "Could not save your data. Try another folder.") { output.use { history.export(it) } }
 
-    fun deleteAll() = work("delete history", "All location history was deleted.", "Could not delete the history. Try again.") { eraseHistory() }
+    fun deleteAll() = work("delete history", null, "Could not delete the history. Try again.") {
+        eraseHistory()
+        restart()
+    }
 
     fun deleteAccount() {
         if (busy.value) return
@@ -112,7 +118,7 @@ class PrivacyViewModel(
     }
 
     private suspend fun eraseHistory() {
-        stopRecording()
+        discardRecording()
         preferences.setRecording(false)
         history.deleteAll()
         outbox.clear()
@@ -135,7 +141,12 @@ class PrivacyViewModel(
         taskJob?.cancel()
     }
 
-    fun signOut() = auth.signOut()
+    fun signOut() {
+        stopRecording()
+        preferences.setRecording(false)
+        endWalk()
+        auth.signOut()
+    }
 
     private fun run(kind: LongTask, done: (Int) -> String, block: suspend () -> Int) {
         if (busy.value || task.value != null) return
@@ -161,13 +172,13 @@ class PrivacyViewModel(
         }
     }
 
-    private fun work(operation: String, done: String, failed: String, block: suspend () -> Unit) {
+    private fun work(operation: String, done: String?, failed: String, block: suspend () -> Unit) {
         if (busy.value) return
         busy.value = true
         viewModelScope.launch {
             try {
                 block()
-                errors.info(done)
+                done?.let { errors.info(it) }
                 Timber.i("%s finished", operation)
             } catch (cancelled: CancellationException) {
                 Timber.i("%s cancelled", operation)

@@ -1,60 +1,105 @@
 package lt.ehu.unwalked.feature.map
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccountCircle
-import androidx.compose.material.icons.outlined.Search
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberBottomSheetScaffoldState
+import androidx.compose.material3.rememberStandardBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import lt.ehu.unwalked.core.ui.components.ChipRow
+import kotlinx.coroutines.launch
+import lt.ehu.unwalked.core.ui.components.FloatingSheet
+import lt.ehu.unwalked.core.ui.components.LocalBottomBar
 import lt.ehu.unwalked.core.ui.components.PrimaryButton
 import lt.ehu.unwalked.core.ui.components.SecondaryButton
+import lt.ehu.unwalked.core.ui.components.SheetHandle
 import lt.ehu.unwalked.core.ui.components.SidePanelWidth
 import lt.ehu.unwalked.core.ui.components.SkeletonBlock
 import lt.ehu.unwalked.core.ui.components.WarningBanner
 import lt.ehu.unwalked.core.ui.components.isLandscape
 import lt.ehu.unwalked.core.ui.motion.Motion
 import lt.ehu.unwalked.core.ui.theme.Palette
+import lt.ehu.unwalked.core.ui.theme.SoftIcons
+import lt.ehu.unwalked.core.ui.theme.glass
+import lt.ehu.unwalked.core.ui.theme.glassBackdrop
+import lt.ehu.unwalked.core.ui.theme.softCard
 import lt.ehu.unwalked.domain.stats.Period
+import lt.ehu.unwalked.feature.discover.DiscoverActions
+import lt.ehu.unwalked.feature.discover.DiscoverUiState
+import lt.ehu.unwalked.feature.discover.PlaceFilters
+import lt.ehu.unwalked.feature.discover.PlaceSearchField
+import lt.ehu.unwalked.feature.discover.UndoHide
+import lt.ehu.unwalked.feature.discover.placeItems
+import lt.ehu.unwalked.feature.discover.title
 import lt.ehu.unwalked.tracking.RecordingStatus
 
 data class MapActions(
-    val onSearch: () -> Unit = {},
     val onProfile: () -> Unit = {},
     val onPeriod: (Period) -> Unit = {},
     val onFindNew: () -> Unit = {},
@@ -72,34 +117,227 @@ fun Period.label(): String = when (this) {
 }
 
 @Composable
-fun MapScreen(state: MapUiState, actions: MapActions, filters: @Composable () -> Unit = {}, map: @Composable (Modifier) -> Unit) {
+fun MapScreen(state: MapUiState, actions: MapActions, places: DiscoverUiState = DiscoverUiState(), placeActions: DiscoverActions = DiscoverActions(), map: @Composable (Modifier) -> Unit) {
     val mapModifier = Modifier.fillMaxSize().semantics { contentDescription = state.summary?.let { "Map of your walks. ${it.headline}. ${it.detail}" } ?: "Map of your walks, empty" }
-    if (isLandscape()) {
-        Row(Modifier.fillMaxSize().background(Palette.Background)) {
-            Column(
-                Modifier.width(SidePanelWidth).fillMaxHeight().statusBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Controls(state, actions, filters)
-                BottomCard(state, actions, Modifier)
+    Box(Modifier.fillMaxSize().background(Palette.Background)) {
+        if (isLandscape()) Landscape(state, actions, places, placeActions) { map(mapModifier) } else Portrait(state, actions, places, placeActions) { map(mapModifier) }
+        UndoHide(places, placeActions, Modifier.align(Alignment.BottomCenter).padding(bottom = LocalBottomBar.current))
+    }
+}
+
+@Composable
+private fun Landscape(state: MapUiState, actions: MapActions, places: DiscoverUiState, placeActions: DiscoverActions, map: @Composable () -> Unit) {
+    val focus = LocalFocusManager.current
+    var searching by rememberSaveable { mutableStateOf(places.query.isNotEmpty()) }
+    val closeSearch = {
+        focus.clearFocus()
+        searching = false
+        placeActions.onQuery("")
+    }
+    BackHandler(searching, closeSearch)
+    Row(Modifier.fillMaxSize()) {
+        Column(Modifier.width(SidePanelWidth).fillMaxHeight().statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            MapControls(state, actions, periodVisible = true)
+            LazyColumn(Modifier.fillMaxSize().imePadding().testTag("results"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                item { StoppedBanner(state, actions) }
+                item { BottomCard(state, actions, Modifier.softCard(MaterialTheme.shapes.large).padding(horizontal = 20.dp)) }
+                if (state.walk == null) {
+                    item { PlacesHeader(places, placeActions, searching, onOpenSearch = { searching = true }, onCloseSearch = closeSearch) }
+                    placeItems(places, placeActions)
+                }
             }
-            Box(Modifier.weight(1f).fillMaxHeight()) { map(mapModifier) }
+        }
+        Box(Modifier.weight(1f).fillMaxHeight()) { map() }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Portrait(state: MapUiState, actions: MapActions, places: DiscoverUiState, placeActions: DiscoverActions, map: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    val focus = LocalFocusManager.current
+    val scope = rememberCoroutineScope()
+    val sheet = rememberStandardBottomSheetState(skipHiddenState = true)
+    val scaffold = rememberBottomSheetScaffoldState(sheet)
+    val list = rememberLazyListState()
+    var cardHeight by rememberSaveable { mutableIntStateOf(0) }
+    var searching by rememberSaveable { mutableStateOf(places.query.isNotEmpty()) }
+    val walking = state.walk != null
+    val expanded = sheet.targetValue == SheetValue.Expanded
+    val collapse: () -> Unit = {
+        focus.clearFocus()
+        scope.launch { sheet.partialExpand() }
+    }
+    val expand: () -> Unit = { if (!walking) scope.launch { sheet.expand() } }
+    val closeSearch = {
+        focus.clearFocus()
+        searching = false
+        placeActions.onQuery("")
+    }
+    LaunchedEffect(walking) { if (walking) collapse() }
+    LaunchedEffect(places.query) { list.scrollToItem(0) }
+    LaunchedEffect(expanded) {
+        if (!expanded) {
+            focus.clearFocus()
+            list.scrollToItem(0)
+            if (places.query.isEmpty()) searching = false
+        }
+    }
+    BackHandler(expanded, collapse)
+    BackHandler(searching, closeSearch)
+    var topHeight by remember { mutableIntStateOf(0) }
+    Box(Modifier.fillMaxSize()) {
+        FloatingSheet(
+            scaffold = scaffold,
+            peek = with(density) { cardHeight.toDp() } + if (walking) 0.dp else HANDLE_HEIGHT + HEADER_HEIGHT,
+            top = with(density) { topHeight.toDp() },
+            swipeEnabled = !walking,
+            content = {
+                if (!walking) {
+                    Box(Modifier.fillMaxWidth().height(HANDLE_HEIGHT), contentAlignment = Alignment.Center) { SheetHandle() }
+                }
+                AnimatedVisibility(!expanded || walking, enter = Motion.appear, exit = Motion.disappear) {
+                    Column(Modifier.wrapContentHeight(Alignment.Top, unbounded = true).onSizeChanged { cardHeight = it.height }.padding(horizontal = 24.dp)) {
+                        BottomCard(
+                            state,
+                            actions.copy(onFindNew = {
+                                actions.onFindNew()
+                                expand()
+                            }),
+                            Modifier,
+                        )
+                        if (!walking) HorizontalDivider(color = Palette.Outline.copy(alpha = 0.3f))
+                    }
+                }
+                if (!walking) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable(role = Role.Button, onClickLabel = if (expanded) "Show the map" else "Show the list", onClick = if (expanded) collapse else expand)
+                            .testTag("placesHeader")
+                            .padding(start = 24.dp, end = 12.dp),
+                    ) {
+                        if (expanded) {
+                            PlacesHeader(places, placeActions, searching, onOpenSearch = { searching = true }, onCloseSearch = closeSearch)
+                        } else {
+                            Row(Modifier.fillMaxWidth().height(HEADER_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
+                                PlacesTitle(places, Modifier.weight(1f))
+                                if (places.query.isNotEmpty()) {
+                                    IconButton(onClick = closeSearch) { Icon(SoftIcons.Close, contentDescription = "Close search", tint = Palette.Muted) }
+                                }
+                                Icon(SoftIcons.Up, contentDescription = null, tint = Palette.Muted, modifier = Modifier.padding(end = 12.dp))
+                            }
+                        }
+                    }
+                    LazyColumn(
+                        Modifier.fillMaxSize().imePadding().testTag("results"),
+                        state = list,
+                        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) { placeItems(places, placeActions) }
+                }
+            },
+        ) { Box(Modifier.glassBackdrop()) { map() } }
+        Column(
+            Modifier.fillMaxWidth().onSizeChanged { topHeight = it.height }.statusBarsPadding().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            MapControls(state, actions, periodVisible = !expanded)
+            StoppedBanner(state, actions)
+        }
+    }
+}
+
+@Composable
+private fun PlacesHeader(places: DiscoverUiState, actions: DiscoverActions, searching: Boolean, onOpenSearch: () -> Unit, onCloseSearch: () -> Unit) {
+    val focus = LocalFocusManager.current
+    if (searching) {
+        val requester = remember { FocusRequester() }
+        LaunchedEffect(Unit) { if (places.query.isEmpty()) requester.requestFocus() }
+        Column(Modifier.fillMaxWidth().padding(end = 12.dp, top = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            PlaceSearchField(
+                places.query,
+                actions.onQuery,
+                onSearch = { focus.clearFocus() },
+                onClose = onCloseSearch,
+                Modifier.fillMaxWidth().background(Palette.Outline.copy(alpha = 0.16f), CircleShape).focusRequester(requester).testTag("query"),
+            )
+            PlacesTitle(places, Modifier.fillMaxWidth())
         }
     } else {
-        Column(Modifier.fillMaxSize().background(Palette.Background)) {
-            Column(Modifier.statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { Controls(state, actions, filters) }
-            Box(Modifier.fillMaxWidth().weight(1f)) {
-                map(mapModifier)
-                BottomCard(state, actions, Modifier.align(Alignment.BottomCenter).padding(12.dp))
+        Row(Modifier.fillMaxWidth().height(HEADER_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
+            PlacesTitle(places, Modifier.weight(1f))
+            IconButton(onClick = onOpenSearch, modifier = Modifier.testTag("openSearch")) {
+                Icon(SoftIcons.Search, contentDescription = "Search places", tint = Palette.Foreground)
+            }
+            PlaceFilters(places, actions.onGroup, actions.onOrder, actions.onTab)
+        }
+    }
+}
+
+@Composable
+private fun PlacesTitle(places: DiscoverUiState, modifier: Modifier) {
+    Text(
+        places.title(),
+        style = MaterialTheme.typography.titleSmall,
+        color = Palette.Muted,
+        modifier = modifier.semantics {
+            heading()
+            liveRegion = LiveRegionMode.Polite
+        },
+    )
+}
+
+@Composable
+private fun MapControls(state: MapUiState, actions: MapActions, periodVisible: Boolean) {
+    Row(Modifier.fillMaxWidth().height(CONTROL_HEIGHT), verticalAlignment = Alignment.CenterVertically) {
+        AnimatedVisibility(periodVisible, enter = fadeIn(), exit = fadeOut()) { PeriodMenu(state.period, actions.onPeriod) }
+        Spacer(Modifier.weight(1f))
+        IconButton(onClick = actions.onProfile, modifier = Modifier.size(CONTROL_HEIGHT).glass(CircleShape)) {
+            Icon(SoftIcons.Profile, contentDescription = "Data and privacy", tint = Palette.Foreground)
+        }
+    }
+}
+
+@Composable
+private fun PeriodMenu(current: Period, onPeriod: (Period) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Row(
+            Modifier
+                .height(CONTROL_HEIGHT)
+                .glass(CircleShape)
+                .clip(CircleShape)
+                .clickable(role = Role.DropdownList, onClickLabel = "Change the period") { open = true }
+                .padding(horizontal = 18.dp)
+                .testTag("period"),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(SoftIcons.Calendar, contentDescription = null, tint = Palette.Foreground)
+            Text(current.label(), style = MaterialTheme.typography.labelLarge, color = Palette.Foreground)
+            Icon(SoftIcons.Down, contentDescription = null, tint = Palette.Muted, modifier = Modifier.size(18.dp))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = Palette.Panel, shape = MaterialTheme.shapes.large) {
+            Period.entries.forEach { choice ->
+                DropdownMenuItem(
+                    text = { Text(choice.label(), color = if (choice == current) Palette.Accent else Palette.Foreground) },
+                    onClick = {
+                        onPeriod(choice)
+                        open = false
+                    },
+                    modifier = Modifier.semantics {
+                        role = Role.RadioButton
+                        this.selected = choice == current
+                    },
+                )
             }
         }
     }
 }
 
 @Composable
-private fun Controls(state: MapUiState, actions: MapActions, filters: @Composable () -> Unit) {
-    SearchBar(onSearch = actions.onSearch, onProfile = actions.onProfile, filters = filters)
-    ChipRow(Period.entries, state.period, { it.label() }, actions.onPeriod, overMap = true)
+private fun StoppedBanner(state: MapUiState, actions: MapActions) {
     val stopped = state.recording as? RecordingStatus.Stopped
     var lastStopped by remember { mutableStateOf<RecordingStatus.Stopped?>(null) }
     stopped?.let { lastStopped = it }
@@ -119,44 +357,12 @@ private fun Controls(state: MapUiState, actions: MapActions, filters: @Composabl
 }
 
 @Composable
-private fun SearchBar(onSearch: () -> Unit, onProfile: () -> Unit, filters: @Composable () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .height(52.dp)
-            .shadow(6.dp, MaterialTheme.shapes.extraLarge)
-            .background(Palette.Panel, MaterialTheme.shapes.extraLarge),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Row(
-            Modifier
-                .weight(1f)
-                .height(52.dp)
-                .clickable(role = Role.Button, onClickLabel = "Search places", onClick = onSearch)
-                .padding(start = 16.dp)
-                .testTag("search"),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Outlined.Search, contentDescription = null, tint = Palette.Muted)
-            Spacer(Modifier.size(12.dp))
-            Text("Search places", color = Palette.Muted, style = MaterialTheme.typography.bodyLarge)
-        }
-        filters()
-        IconButton(onClick = onProfile, modifier = Modifier.padding(end = 4.dp)) {
-            Icon(Icons.Outlined.AccountCircle, contentDescription = "Data and privacy", tint = Palette.Foreground)
-        }
-    }
-}
-
-@Composable
 private fun BottomCard(state: MapUiState, actions: MapActions, modifier: Modifier) {
     Column(
         modifier
             .fillMaxWidth()
-            .shadow(8.dp, MaterialTheme.shapes.large)
-            .background(Palette.Panel.copy(alpha = 0.96f), MaterialTheme.shapes.large)
             .animateContentSize(tween(Motion.MEDIUM))
-            .padding(16.dp),
+            .padding(vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         val walk = state.walk
@@ -198,9 +404,12 @@ private fun BottomCard(state: MapUiState, actions: MapActions, modifier: Modifie
 
             else -> {
                 AnimatedContent(summary, transitionSpec = { Motion.crossfade() }, label = "summary") { shown ->
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(shown.headline, style = MaterialTheme.typography.titleMedium)
-                        Text(shown.detail, style = MaterialTheme.typography.bodyMedium, color = Palette.Muted)
+                    Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                        ExploredRing(shown.explored)
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(shown.headline, style = MaterialTheme.typography.titleMedium)
+                            Text(shown.detail, style = MaterialTheme.typography.bodyMedium, color = Palette.Muted)
+                        }
                     }
                 }
                 Spacer(Modifier.height(6.dp))
@@ -214,6 +423,26 @@ private fun BottomCard(state: MapUiState, actions: MapActions, modifier: Modifie
         }
     }
 }
+
+@Composable
+private fun ExploredRing(percent: Int) {
+    val track = Palette.Outline.copy(alpha = 0.3f)
+    val fill = Brush.linearGradient(Palette.Heat)
+    Box(Modifier.size(64.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val stroke = Stroke(5.dp.toPx(), cap = StrokeCap.Round)
+            val inset = stroke.width / 2
+            val box = Size(size.width - stroke.width, size.height - stroke.width)
+            drawCircle(track, box.width / 2, style = stroke)
+            drawArc(fill, -90f, 360f * percent.coerceIn(0, 100) / 100, false, Offset(inset, inset), box, style = stroke)
+        }
+        Text("$percent%", style = MaterialTheme.typography.titleSmall)
+    }
+}
+
+private val CONTROL_HEIGHT = 52.dp
+private val HANDLE_HEIGHT = 22.dp
+private val HEADER_HEIGHT = 56.dp
 
 private fun ago(minutes: Long): String = when {
     minutes < 60 -> "$minutes min ago"

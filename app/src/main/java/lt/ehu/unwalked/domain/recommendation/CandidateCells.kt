@@ -29,6 +29,8 @@ class CandidateCells(private val h3: H3Core, private val queryResolution: Int, p
             .toList()
     }
 
+    fun walked(lat: Double, lon: Double, visited: Set<Long>): Boolean = visited.firstOrNull()?.let { h3.latLngToCell(lat, lon, h3.getResolution(it)) in visited } ?: false
+
     private fun inCity(visited: Map<Long, Int>, near: HabitualPoint?): Map<Long, Int> {
         if (near == null) return visited
         val close = visited.filterKeys { cell ->

@@ -15,7 +15,9 @@ data class Travel(
     val home: City,
     val homeShare: Int,
     val awayDays: Int,
-)
+) {
+    fun busiestCity(country: CountryDays): CityDays? = cities.filter { it.city.country == country.code }.maxByOrNull { it.days }
+}
 
 object TravelStats {
     fun of(points: List<TimedPoint>, gazetteer: Gazetteer, zone: ZoneId): Travel? {

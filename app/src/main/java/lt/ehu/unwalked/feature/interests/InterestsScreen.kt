@@ -1,6 +1,5 @@
 package lt.ehu.unwalked.feature.interests
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -30,6 +29,8 @@ import lt.ehu.unwalked.core.ui.components.PrimaryButton
 import lt.ehu.unwalked.core.ui.components.SelectableChip
 import lt.ehu.unwalked.core.ui.components.readableWidth
 import lt.ehu.unwalked.core.ui.theme.Palette
+import lt.ehu.unwalked.core.ui.theme.glassBackdrop
+import lt.ehu.unwalked.core.ui.theme.softBackground
 import lt.ehu.unwalked.domain.recommendation.Interest
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -39,8 +40,9 @@ fun InterestsScreen(initial: Set<Interest>, onSave: (Set<Interest>) -> Unit, onS
     Column(
         Modifier
             .fillMaxSize()
+            .glassBackdrop()
+            .softBackground()
             .readableWidth()
-            .background(Palette.Background)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(16.dp),

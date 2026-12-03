@@ -39,7 +39,7 @@ import lt.ehu.unwalked.tracking.RecordingStatus
 import lt.ehu.unwalked.tracking.RecordingStatusRules
 import timber.log.Timber
 
-data class MapSummary(val headline: String, val detail: String)
+data class MapSummary(val headline: String, val detail: String, val explored: Int = 0)
 
 data class MapUiState(
     val loading: Boolean = true,
@@ -79,8 +79,8 @@ class MapViewModel(
     }
 
     private val streaks = combine(history.cellVisits, period) { visits, selected ->
-        Periods.range(selected, now(), zone, visits.minOfOrNull { it.firstSeen }).start
-    }.distinctUntilChanged().mapLatest { since -> history.streaks(since) }
+        Periods.range(selected, now(), zone, visits.minOfOrNull { it.firstSeen }).start to visits.isEmpty()
+    }.distinctUntilChanged().mapLatest { (since, _) -> history.streaks(since) }
 
     private val base = combine(history.cellVisits, period, status, activeWalk, preferences.foundSomethingNew) { visits, selected, recording, walk, found ->
         val range = Periods.range(selected, now(), zone, visits.minOfOrNull { it.firstSeen })
@@ -172,6 +172,7 @@ class MapViewModel(
         return MapSummary(
             headline = "You explored $explored% of your usual area",
             detail = "$title · ${shown.size} streets · $newThisMonth new this month",
+            explored = explored,
         )
     }
 }

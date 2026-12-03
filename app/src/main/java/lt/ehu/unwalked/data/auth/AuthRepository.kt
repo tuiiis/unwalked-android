@@ -26,6 +26,7 @@ class RemoteAuthRepository(
     private val call: SafeApiCall,
     private val tokens: TokenStore,
     private val now: () -> Long = System::currentTimeMillis,
+    private val onSignedIn: (String) -> Unit = {},
 ) : AuthRepository {
     private val mutableSession = MutableStateFlow(tokens.read()?.takeUnless { it.isExpired(now()) })
     override val session: StateFlow<AccessToken?> = mutableSession.asStateFlow()
@@ -35,6 +36,7 @@ class RemoteAuthRepository(
         return call { api.login(CredentialsRequest(normalized, password)) }.map { response ->
             val token = AccessToken(response.accessToken, OffsetDateTime.parse(response.expiresAt).toInstant().toEpochMilli(), normalized)
             tokens.write(token)
+            onSignedIn(normalized)
             mutableSession.value = token
         }
     }

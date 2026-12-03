@@ -1,13 +1,18 @@
 package lt.ehu.unwalked.feature.stats
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,21 +21,30 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.QueryStats
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,10 +62,12 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.time.DayOfWeek
@@ -64,8 +80,10 @@ import kotlin.math.ln
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import lt.ehu.unwalked.core.ui.components.ChipRow
+import lt.ehu.unwalked.core.ui.components.LocalBottomBar
 import lt.ehu.unwalked.core.ui.components.MessageState
 import lt.ehu.unwalked.core.ui.components.SkeletonBlock
 import lt.ehu.unwalked.core.ui.components.StatTile
@@ -73,8 +91,13 @@ import lt.ehu.unwalked.core.ui.components.readableWidth
 import lt.ehu.unwalked.core.ui.theme.LocalPalette
 import lt.ehu.unwalked.core.ui.theme.Palette
 import lt.ehu.unwalked.core.ui.theme.PaletteColors
+import lt.ehu.unwalked.core.ui.theme.SoftIcons
+import lt.ehu.unwalked.core.ui.theme.glassBackdrop
+import lt.ehu.unwalked.core.ui.theme.softBackground
+import lt.ehu.unwalked.core.ui.theme.softCard
 import lt.ehu.unwalked.domain.recommendation.CategoryGroup
 import lt.ehu.unwalked.domain.stats.City
+import lt.ehu.unwalked.domain.stats.CountryDays
 import lt.ehu.unwalked.domain.stats.CountryOutlines
 import lt.ehu.unwalked.domain.stats.FunFact
 import lt.ehu.unwalked.domain.stats.Period
@@ -87,11 +110,13 @@ fun StatsScreen(state: StatsUiState, onPeriod: (Period) -> Unit, onOpenMap: () -
     Column(
         Modifier
             .fillMaxSize()
+            .glassBackdrop()
+            .softBackground()
             .readableWidth()
-            .background(Palette.Background)
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(16.dp)
+            .padding(bottom = LocalBottomBar.current),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text("Stats", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
@@ -114,10 +139,10 @@ fun StatsScreen(state: StatsUiState, onPeriod: (Period) -> Unit, onOpenMap: () -
 
             else -> {
                 Header(range.title, range.subtitle)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StatTile(stats.newCells.toString(), "new streets", Modifier.weight(1f))
-                    StatTile(stats.newPlaces.toString(), "new places", Modifier.weight(1f))
-                    StatTile(String.format(Locale.US, "%.0f km", stats.walkedKm), "walked", Modifier.weight(1f))
+                Row(Modifier.fillMaxWidth().softCard(MaterialTheme.shapes.large).padding(horizontal = 20.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    StatTile(stats.newCells.toString(), "new streets", Modifier.weight(1f), SoftIcons.Streets)
+                    StatTile(stats.newPlaces.toString(), "new places", Modifier.weight(1f), SoftIcons.Place)
+                    StatTile(String.format(Locale.US, "%.0f km", stats.walkedKm), "walked", Modifier.weight(1f), SoftIcons.Walk)
                 }
                 stats.travel?.let { TravelCard(it) }
                 stats.facts.filterIsInstance<FunFact.Distance>().firstOrNull()?.let { DistanceCard(it) }
@@ -127,11 +152,11 @@ fun StatsScreen(state: StatsUiState, onPeriod: (Period) -> Unit, onOpenMap: () -
                 state.places?.takeIf { it.favourites.isNotEmpty() }?.let { PlacesCard(it) }
                 val records = stats.facts.filter { it is FunFact.BestDay || it is FunFact.Streak }
                 if (records.isNotEmpty()) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        records.forEach { RecordCard(it, Modifier.weight(1f)) }
+                    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        records.forEach { RecordCard(it, Modifier.weight(1f).fillMaxHeight()) }
                     }
                 }
-                Column(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().softCard(MaterialTheme.shapes.large).padding(horizontal = 20.dp, vertical = 6.dp)) {
                     StatRow(
                         "Explored your usual area",
                         "${stats.exploredPercent}%" + (stats.exploredDelta?.takeIf { it != 0 }?.let { if (it > 0) ", up $it% this period" else ", down ${-it}%" } ?: ""),
@@ -161,7 +186,7 @@ private fun Header(title: String, subtitle: String) {
 @Composable
 private fun Card(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Column(
-        modifier.fillMaxWidth().background(Palette.Panel, MaterialTheme.shapes.large).padding(16.dp),
+        modifier.fillMaxWidth().softCard(MaterialTheme.shapes.large).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) { content() }
 }
@@ -178,20 +203,12 @@ private fun Caption(text: String) {
 
 @Composable
 private fun TravelCard(travel: Travel) {
+    var chosen by remember(travel) { mutableStateOf<CountryDays?>(null) }
+    val focus = chosen?.let(travel::busiestCity)
     Card {
         Title(if (travel.cities.size == 1) "Home turf: ${travel.home.name}" else "${travel.cities.size} cities, ${travel.countries.size} ${if (travel.countries.size == 1) "country" else "countries"}")
-        Globe(travel, Modifier.fillMaxWidth().aspectRatio(1.25f).semantics { contentDescription = "Globe with ${travel.cities.size} cities you walked in" })
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            travel.countries.forEach { country ->
-                Text(
-                    "${flag(country.code)} ${country.name}",
-                    style = MaterialTheme.typography.labelLarge,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.background(Palette.PanelHigh, MaterialTheme.shapes.small).padding(horizontal = 10.dp, vertical = 6.dp),
-                )
-            }
-        }
+        Globe(travel, focus?.city, Modifier.fillMaxWidth().aspectRatio(1.25f).semantics { contentDescription = focus?.let { "Globe zoomed to ${it.city.name}" } ?: "Globe with ${travel.cities.size} cities you walked in" })
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) { travel.countries.forEach { country -> CountryFlag(country, country == chosen) { chosen = country.takeIf { it != chosen } } } }
         val local = travel.homeShare
         Row(Modifier.fillMaxWidth().height(10.dp).clip(MaterialTheme.shapes.small)) {
             if (local > 0) Box(Modifier.weight(local.toFloat()).fillMaxSize().background(Palette.Accent))
@@ -211,26 +228,59 @@ private fun TravelCard(travel: Travel) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Globe(travel: Travel, modifier: Modifier) {
+private fun CountryFlag(country: CountryDays, chosen: Boolean, onClick: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val tooltip = rememberTooltipState(isPersistent = true)
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+        tooltip = { PlainTooltip(containerColor = Palette.PanelHigh, contentColor = Palette.Foreground) { Text(country.name, style = MaterialTheme.typography.bodyMedium) } },
+        state = tooltip,
+    ) {
+        Box(
+            Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(if (chosen) Palette.Accent.copy(alpha = 0.24f) else Color.Transparent)
+                .selectable(chosen) {
+                    onClick()
+                    if (chosen) tooltip.dismiss() else scope.launch { tooltip.show() }
+                }
+                .semantics { contentDescription = country.name },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(flag(country.code).ifEmpty { country.code }, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.clearAndSetSemantics {})
+        }
+    }
+}
+
+@Composable
+private fun Globe(travel: Travel, focus: City?, modifier: Modifier) {
     val p = LocalPalette.current
     val context = LocalContext.current
     val outlines by produceState(emptyList<List<Pair<Double, Double>>>()) {
         value = withContext(Dispatchers.IO) { runCatching { CountryOutlines.parse(context.assets.open(CountryOutlines.ASSET).bufferedReader().use { it.readText() }) }.getOrDefault(emptyList()) }
     }
-    val centreLat = Math.toRadians(travel.home.lat.coerceIn(-60.0, 60.0) - GLOBE_TILT)
-    val centreLon = Math.toRadians(travel.home.lon)
-    fun project(lat: Double, lon: Double): Triple<Float, Float, Boolean> {
+    fun projected(lat: Double, lon: Double, centreLat: Double, centreLon: Double): Triple<Float, Float, Boolean> {
+        val middle = Math.toRadians(centreLat)
         val phi = Math.toRadians(lat)
-        val lambda = Math.toRadians(lon) - centreLon
+        val lambda = Math.toRadians(lon - centreLon)
         val x = cos(phi) * sin(lambda)
-        val y = cos(centreLat) * sin(phi) - sin(centreLat) * cos(phi) * cos(lambda)
-        val visible = sin(centreLat) * sin(phi) + cos(centreLat) * cos(phi) * cos(lambda) > 0
+        val y = cos(middle) * sin(phi) - sin(middle) * cos(phi) * cos(lambda)
+        val visible = sin(middle) * sin(phi) + cos(middle) * cos(phi) * cos(lambda) > 0
         return Triple(x.toFloat(), -y.toFloat(), visible)
     }
+    val homeLat = travel.home.lat.coerceIn(-60.0, 60.0) - GLOBE_TILT
+    val homeLon = travel.home.lon
     val most = travel.cities.maxOf { it.days }.toFloat()
-    val extent = travel.cities.map { project(it.city.lat, it.city.lon) }.filter { it.third }.maxOfOrNull { maxOf(abs(it.first), abs(it.second)) } ?: 0f
-    val zoom = (GLOBE_FILL / extent.coerceAtLeast(0.01f)).coerceIn(1f, GLOBE_MAX_ZOOM)
+    val extent = travel.cities.map { projected(it.city.lat, it.city.lon, homeLat, homeLon) }.filter { it.third }.maxOfOrNull { maxOf(abs(it.first), abs(it.second)) } ?: 0f
+    val overview = (GLOBE_FILL / extent.coerceAtLeast(0.01f)).coerceIn(1f, GLOBE_MAX_ZOOM)
+    val flight = tween<Float>(FLIGHT_MILLIS, easing = FastOutSlowInEasing)
+    val latitude by animateFloatAsState((focus?.lat ?: homeLat).toFloat(), flight, label = "latitude")
+    val longitude by animateFloatAsState((focus?.let { homeLon + (it.lon - homeLon + 540.0).mod(360.0) - 180.0 } ?: homeLon).toFloat(), flight, label = "longitude")
+    val zoom by animateFloatAsState(if (focus == null) overview else CITY_ZOOM, flight, label = "zoom")
+    fun project(lat: Double, lon: Double) = projected(lat, lon, latitude.toDouble(), longitude.toDouble())
     val labels = remember {
         android.graphics.Paint().apply {
             isAntiAlias = true
@@ -374,8 +424,8 @@ private fun WeekCard(fact: FunFact.FavouriteDay) {
         Text("${fact.day.getDisplayName(TextStyle.FULL, Locale.ENGLISH)} is your walking day", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Caption("${fact.share}% of the distance")
         Bars(fact.byWeekday, highlight = { it == fact.day.value - 1 }, Modifier.fillMaxWidth().height(64.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
-            DayOfWeek.entries.forEach { Text(it.getDisplayName(TextStyle.NARROW, Locale.ENGLISH), style = MaterialTheme.typography.labelSmall, color = Palette.Muted) }
+        Row(Modifier.fillMaxWidth()) {
+            DayOfWeek.entries.forEach { Text(it.getDisplayName(TextStyle.NARROW, Locale.ENGLISH), style = MaterialTheme.typography.labelSmall, color = Palette.Muted, textAlign = TextAlign.Center, modifier = Modifier.weight(1f)) }
         }
     }
 }
@@ -385,7 +435,7 @@ private fun PlacesCard(habits: PlaceHabits) {
     val p = LocalPalette.current
     Card {
         Title("Your spots")
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             val total = habits.types.sumOf { it.second }.toFloat()
             Canvas(Modifier.size(96.dp).semantics { contentDescription = habits.types.joinToString { "${it.first.label} ${(100 * it.second / total).toInt()}%" } }) {
                 var start = -90f
@@ -435,10 +485,10 @@ private fun Bars(values: List<Double>, highlight: (Int) -> Boolean, modifier: Mo
         values.forEachIndexed { i, value ->
             val height = (value / top * size.height).toFloat().coerceAtLeast(2.dp.toPx())
             drawRoundRect(
-                color = if (highlight(i)) p.warning else p.accentDeep,
+                brush = Brush.verticalGradient(if (highlight(i)) listOf(p.accent, p.heat[1]) else listOf(p.outline.copy(alpha = 0.5f), p.outline.copy(alpha = 0.25f))),
                 topLeft = Offset(i * slot + (slot - width) / 2, size.height - height),
                 size = Size(width, height),
-                cornerRadius = CornerRadius(width / 3),
+                cornerRadius = CornerRadius(width / 2),
             )
         }
     }
@@ -451,9 +501,11 @@ private fun RecordCard(fact: FunFact, modifier: Modifier) {
         is FunFact.Streak -> Triple(Icons.Outlined.LocalFireDepartment, fact.days.toString(), "days in a row with a walk")
         else -> return
     }
-    Column(modifier.background(Palette.Panel, MaterialTheme.shapes.large).padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Icon(icon, contentDescription = null, tint = Palette.Warning, modifier = Modifier.size(22.dp))
-        Text(number, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+    Column(modifier.softCard(MaterialTheme.shapes.large).padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Icon(icon, contentDescription = null, tint = Palette.Warning, modifier = Modifier.size(36.dp))
+            Text(number, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+        }
         Caption(caption)
     }
 }
@@ -471,6 +523,8 @@ private const val LABEL_GAP_DP = 28
 private const val GLOBE_FILL = 0.8f
 private const val GLOBE_MAX_ZOOM = 6f
 private const val MAX_LISTED_CITIES = 6
+private const val CITY_ZOOM = 9f
+private const val FLIGHT_MILLIS = 700
 private const val GLOBE_TILT = 18.0
 private const val ARC_STEPS = 32
 private const val RELAXED_KMH = 4.0

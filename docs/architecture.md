@@ -7,7 +7,7 @@ Unwalked is a single-activity Android app written in Kotlin with Jetpack Compose
 ```mermaid
 flowchart TB
     subgraph ui["UI layer: feature/*"]
-        screens["Screens (stateless composables)<br/>AuthScreen, MapScreen, DiscoverScreen, PlacePreviewScreen,<br/>StatsScreen, WalkScreen, RoutePreviewScreen, PrivacyScreen"]
+        screens["Screens (stateless composables)<br/>AuthScreen, MapScreen, PlacePreviewScreen,<br/>StatsScreen, WalkScreen, RoutePreviewScreen, PrivacyScreen"]
         vms["ViewModels<br/>AuthViewModel, MapViewModel, DiscoverViewModel,<br/>StatsViewModel, WalkViewModel, RouteViewModel, PrivacyViewModel"]
         components["Reusable components: core/ui<br/>PrimaryButton, SecondaryButton, SegmentedChoice, ChipRow, Panel,<br/>StatTile, WarningBanner, MessageState, SkeletonBlock, HeatMap"]
     end
@@ -59,10 +59,10 @@ flowchart TB
 | Kind | Where | Example |
 |---|---|---|
 | Local UI state | `remember` / `rememberSaveable` in a composable | Password visibility, open dialogs |
-| Screen state | `StateFlow<UiState>` in a ViewModel, survives rotation | The Discover list, query, filter and sort order |
+| Screen state | `StateFlow<UiState>` in a ViewModel, survives rotation | The list of places, query, filter and sort order |
 | Global app state | `StateFlow` in `AppContainer` and its repositories | The session (`AuthRepository.session`), the active walk, the walks and period shown on the map (shared with the place and route previews), preferences |
 | Global events | `SharedFlow` in `ErrorReporter` | Snackbar messages, forced sign-out |
-| Persistent state | Room and encrypted preferences | Location history, hidden places, unsent feedback, the access token |
+| Persistent state | Room, preferences and a file for the active walk, separate for each account on the phone | Location history, hidden places, unsent feedback, the access token |
 
 The root composable observes `session`. When it becomes `null` the app shows the sign-in flow, otherwise the main flow. Signing out anywhere therefore returns to sign-in without manual navigation.
 
@@ -73,16 +73,15 @@ Navigation Compose with type-safe routes (`navigation/Routes.kt`).
 | Route | Screen | Arguments |
 |---|---|---|
 | `SignIn`, `Register` | Sign-in and registration forms | none |
-| `MapHome` | Heat map, period chips, recording banner, summary card | none |
+| `MapHome` | Heat map with the current position, period menu, recording banner, and a sheet with the summary and the list of places with search and filters | none |
 | `Stats` | Stats for a month, a quarter, a year or all time | none |
 | `Walk` | Form for a walk of a set length | none |
 | `RoutePreview` | Built route on the map with its numbers | `kilometres`, `shape`, `preference`, optional destination `toLat`, `toLon` |
 | `Interests` | Topics the user likes, asked once after sign-in and from Data and privacy | none |
-| `Discover` | Places for you: search, filter menu with category and sort, list or map | `focusSearch` |
 | `PlacePreview` | One place on the map with its photo and a route to it | `id`, `name`, `category`, `reason`, `lat`, `lon` |
 | `Privacy` | Data and privacy settings, export, delete history, delete account, privacy policy, sign out | none |
 
-Map, Stats and Walk are bottom tabs. Switching tabs clears the back stack above the start screen, so Back from any tab returns to the map. The map stays at the bottom of the stack, so its ViewModel and the selected period survive the switch. Back from a place preview returns to the list it was opened from.
+Map, Stats and Walk are bottom tabs. Switching tabs clears the back stack above the start screen, so Back from any tab returns to the map. The map stays at the bottom of the stack, so its ViewModel and the selected period survive the switch. Back from a place preview returns to the map with the list as it was.
 
 ## API interaction
 

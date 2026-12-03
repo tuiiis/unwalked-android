@@ -18,7 +18,7 @@ abstract class UnwalkedDatabase : RoomDatabase() {
     abstract fun feedbackOutbox(): FeedbackOutboxDao
 
     companion object {
-        fun create(context: Context): UnwalkedDatabase =
-            Room.databaseBuilder(context, UnwalkedDatabase::class.java, "unwalked.db").build()
+        fun create(context: Context, suffix: String = ""): UnwalkedDatabase =
+            Room.databaseBuilder(context, UnwalkedDatabase::class.java, "unwalked$suffix.db").build()
     }
 }

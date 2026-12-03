@@ -18,16 +18,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.HourglassEmpty
 import androidx.compose.material.icons.outlined.WrongLocation
-import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -43,7 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
@@ -55,15 +53,20 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.util.Locale
 import kotlinx.coroutines.launch
+import lt.ehu.unwalked.core.ui.components.FloatingSheet
 import lt.ehu.unwalked.core.ui.components.MessageState
 import lt.ehu.unwalked.core.ui.components.PlaceThumbnail
 import lt.ehu.unwalked.core.ui.components.PrimaryButton
 import lt.ehu.unwalked.core.ui.components.SecondaryButton
+import lt.ehu.unwalked.core.ui.components.SheetHandle
 import lt.ehu.unwalked.core.ui.components.SidePanelWidth
 import lt.ehu.unwalked.core.ui.components.SkeletonBlock
 import lt.ehu.unwalked.core.ui.components.StatTile
 import lt.ehu.unwalked.core.ui.components.isLandscape
 import lt.ehu.unwalked.core.ui.theme.Palette
+import lt.ehu.unwalked.core.ui.theme.SoftIcons
+import lt.ehu.unwalked.core.ui.theme.glass
+import lt.ehu.unwalked.core.ui.theme.glassBackdrop
 import lt.ehu.unwalked.domain.recommendation.CategoryGroup
 import lt.ehu.unwalked.domain.recommendation.CategoryNames
 import lt.ehu.unwalked.domain.recommendation.PlaceCandidate
@@ -84,38 +87,36 @@ fun RoutePreviewScreen(
 ) {
     val route = (state as? RouteUiState.Ready)?.route ?: (state as? RouteUiState.Closest)?.route
     var selected by remember(route) { mutableStateOf<Long?>(null) }
-    val mapArea: @Composable (Modifier) -> Unit = { modifier ->
-        Column(modifier.background(Palette.Background)) {
-            Row(Modifier.statusBarsPadding().padding(start = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
-                Text("Your route", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+    val overlay: @Composable (Modifier) -> Unit = { modifier ->
+        Column(modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(Modifier.fillMaxWidth().height(56.dp).glass(CircleShape), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(SoftIcons.Back, contentDescription = "Back") }
+                Text("Your route", style = MaterialTheme.typography.titleSmall, modifier = Modifier.semantics { heading() })
             }
-            Box(Modifier.fillMaxWidth().weight(1f)) {
-                map(Modifier.fillMaxSize(), route, selected) { selected = it }
-                if (state is RouteUiState.Building || state is RouteUiState.Slow) {
-                    Row(
-                        Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(12.dp)
-                            .shadow(6.dp, MaterialTheme.shapes.extraLarge)
-                            .background(Palette.Panel, MaterialTheme.shapes.extraLarge)
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Text("Looking for streets you have not walked", style = MaterialTheme.typography.bodyMedium)
-                    }
+            if (state is RouteUiState.Building || state is RouteUiState.Slow) {
+                Row(
+                    Modifier.glass(CircleShape).padding(horizontal = 18.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Text("Looking for streets you have not walked", style = MaterialTheme.typography.bodyMedium)
                 }
-                route?.places?.firstOrNull { it.id == selected }?.let { place ->
-                    SelectedPlace(place, photo, Modifier.align(Alignment.TopCenter).padding(12.dp)) { selected = null }
-                }
+            }
+            route?.places?.firstOrNull { it.id == selected }?.let { place ->
+                SelectedPlace(place, photo, Modifier) { selected = null }
             }
         }
     }
+    val mapArea: @Composable (Modifier) -> Unit = { modifier ->
+        Box(modifier.background(Palette.Background).glassBackdrop()) { map(Modifier.fillMaxSize(), route, selected) { selected = it } }
+    }
     if (isLandscape()) {
         Row(Modifier.fillMaxSize().background(Palette.Background)) {
-            mapArea(Modifier.weight(1f).fillMaxHeight())
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                mapArea(Modifier.fillMaxSize())
+                overlay(Modifier)
+            }
             LazyColumn(Modifier.width(SidePanelWidth).fillMaxHeight().statusBarsPadding().testTag("routeSheet")) {
                 item {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { Summary(state, onChange, onStart, onRetry, onAccept) }
@@ -130,30 +131,32 @@ fun RoutePreviewScreen(
     val scaffold = rememberBottomSheetScaffoldState()
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
-    BottomSheetScaffold(
-        scaffoldState = scaffold,
-        sheetPeekHeight = peek,
-        sheetContainerColor = Palette.Background,
-        sheetContent = {
-            LazyColumn(Modifier.fillMaxWidth().testTag("routeSheet"), state = list) {
-                item {
-                    Column(
-                        Modifier
-                            .onSizeChanged { peek = with(density) { it.height.toDp() } + SHEET_HANDLE }
-                            .padding(horizontal = 16.dp)
-                            .padding(bottom = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) { Summary(state, onChange, onStart, onRetry, onAccept) }
+    var topHeight by remember { mutableStateOf(0.dp) }
+    Box(Modifier.fillMaxSize()) {
+        FloatingSheet(
+            scaffold = scaffold,
+            peek = peek,
+            top = topHeight,
+            content = {
+                SheetHandle(Modifier.align(Alignment.CenterHorizontally))
+                LazyColumn(Modifier.fillMaxSize().testTag("routeSheet"), state = list) {
+                    item {
+                        Column(
+                            Modifier
+                                .onSizeChanged { peek = with(density) { it.height.toDp() } + SHEET_HANDLE }
+                                .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) { Summary(state, onChange, onStart, onRetry, onAccept) }
+                    }
+                    placeItems(route, selected, photo) {
+                        selected = it
+                        scope.launch { scaffold.bottomSheetState.partialExpand() }
+                        scope.launch { list.animateScrollToItem(0) }
+                    }
                 }
-                placeItems(route, selected, photo) {
-                    selected = it
-                    scope.launch { scaffold.bottomSheetState.partialExpand() }
-                    scope.launch { list.animateScrollToItem(0) }
-                }
-            }
-        },
-    ) {
-        mapArea(Modifier.fillMaxSize())
+            },
+        ) { mapArea(Modifier.fillMaxSize()) }
+        overlay(Modifier.onSizeChanged { topHeight = with(density) { it.height.toDp() } })
     }
 }
 
@@ -187,7 +190,7 @@ private fun Summary(state: RouteUiState, onChange: () -> Unit, onStart: (WalkRou
         is RouteUiState.Failed -> MessageState(Icons.Outlined.WrongLocation, "Could not build a route", state.message, action = "Try again" to onRetry)
 
         is RouteUiState.Ready -> {
-            Text(state.route.title, style = MaterialTheme.typography.titleMedium)
+            Text(state.route.title, style = MaterialTheme.typography.titleLarge)
             RouteTiles(state.route)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SecondaryButton("Change", onChange, Modifier.weight(1f))
@@ -226,7 +229,7 @@ private fun PlaceRow(place: PlaceCandidate, selected: Boolean, photo: suspend (P
             .padding(horizontal = 16.dp, vertical = 4.dp)
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.large)
-            .background(if (selected) Palette.AccentDeep else Palette.Panel)
+            .background(if (selected) Palette.Accent.copy(alpha = 0.24f) else Color.Transparent)
             .clickable(onClickLabel = "Show on the map", onClick = onClick)
             .padding(10.dp)
             .testTag("routePlace-${place.id}"),
@@ -246,8 +249,7 @@ private fun SelectedPlace(place: PlaceCandidate, photo: suspend (PlaceCandidate)
     Row(
         modifier
             .fillMaxWidth()
-            .shadow(6.dp, MaterialTheme.shapes.large)
-            .background(Palette.Panel, MaterialTheme.shapes.large)
+            .glass(MaterialTheme.shapes.large)
             .padding(start = 10.dp, top = 10.dp, bottom = 10.dp)
             .testTag("selectedPlace"),
         verticalAlignment = Alignment.CenterVertically,
@@ -258,20 +260,20 @@ private fun SelectedPlace(place: PlaceCandidate, photo: suspend (PlaceCandidate)
             Text(place.name, style = MaterialTheme.typography.titleSmall)
             Text(CategoryNames.pretty(place.category), style = MaterialTheme.typography.bodySmall, color = Palette.Muted)
         }
-        IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, contentDescription = "Close") }
+        IconButton(onClick = onClose) { Icon(SoftIcons.Close, contentDescription = "Close") }
     }
 }
 
 @Composable
 private fun RouteTiles(route: WalkRoute) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        StatTile(route.newCells.toString(), "new streets", Modifier.weight(1f))
-        StatTile(route.newPlaces.toString(), if (route.newPlaces == 1) "new place" else "new places", Modifier.weight(1f))
-        StatTile("${route.unknownPercent}%", "unwalked", Modifier.weight(1f))
+        StatTile(route.newCells.toString(), "new streets", Modifier.weight(1f), SoftIcons.Streets)
+        StatTile(route.newPlaces.toString(), if (route.newPlaces == 1) "new place" else "new places", Modifier.weight(1f), SoftIcons.Place)
+        StatTile("${route.unknownPercent}%", "unwalked", Modifier.weight(1f), SoftIcons.Share)
     }
 }
 
 private fun kilometres(route: WalkRoute): String = String.format(Locale.US, "%.1f km", route.metres / 1000)
 
-private val SHEET_HANDLE: Dp = 48.dp
+private val SHEET_HANDLE: Dp = 14.dp
 private val SHEET_MIN_PEEK: Dp = 240.dp

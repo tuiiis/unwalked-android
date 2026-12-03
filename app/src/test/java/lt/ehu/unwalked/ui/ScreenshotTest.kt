@@ -25,9 +25,7 @@ import lt.ehu.unwalked.domain.validation.CredentialErrors
 import lt.ehu.unwalked.feature.auth.AuthMode
 import lt.ehu.unwalked.feature.auth.AuthScreen
 import lt.ehu.unwalked.feature.auth.AuthUiState
-import lt.ehu.unwalked.feature.discover.DiscoverActions
 import lt.ehu.unwalked.feature.discover.DiscoverContent
-import lt.ehu.unwalked.feature.discover.DiscoverScreen
 import lt.ehu.unwalked.feature.discover.DiscoverUiState
 import lt.ehu.unwalked.feature.map.MapActions
 import lt.ehu.unwalked.feature.map.MapScreen
@@ -118,17 +116,17 @@ class ScreenshotTest {
             recommendation(3, "Tymo market", "farmers_market", CategoryGroup.Shops, 2, Hook.AroundTheCorner),
             recommendation(4, "Cat Cafe", "cafe", CategoryGroup.Food, 3, Hook.JustBeyond),
         )
-        DiscoverScreen(DiscoverUiState(content = DiscoverContent.Ready(items, 4)), DiscoverActions())
+        MapScreen(MapUiState(loading = false, hasHistory = true, summary = MapSummary("You explored 38% of your usual area", "Year 2026 · 412 streets · 26 new this month"), recording = RecordingStatus.Healthy), MapActions(), DiscoverUiState(content = DiscoverContent.Ready(items, 4)), map = fakeMap)
     }
 
     @Test
     fun discoverLoading() = capture("08-discover-loading") {
-        DiscoverScreen(DiscoverUiState(), DiscoverActions())
+        MapScreen(MapUiState(loading = false, hasHistory = true, summary = MapSummary("You explored 38% of your usual area", "Year 2026 · 412 streets · 26 new this month"), recording = RecordingStatus.Healthy), MapActions(), DiscoverUiState(), map = fakeMap)
     }
 
     @Test
     fun discoverFailed() = capture("09-discover-failed") {
-        DiscoverScreen(DiscoverUiState(content = DiscoverContent.Failed("No connection to the server. Check the internet and try again.")), DiscoverActions())
+        MapScreen(MapUiState(loading = false, hasHistory = true, summary = MapSummary("You explored 38% of your usual area", "Year 2026 · 412 streets · 26 new this month"), recording = RecordingStatus.Healthy), MapActions(), DiscoverUiState(content = DiscoverContent.Failed("No connection to the server. Check the internet and try again.")), map = fakeMap)
     }
 
     @Test

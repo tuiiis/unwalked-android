@@ -29,7 +29,8 @@ import lt.ehu.unwalked.domain.tracking.Fix
 class LocationService : LifecycleService() {
     private val client by lazy { LocationServices.getFusedLocationProviderClient(this) }
     private val container by lazy { (application as UnwalkedApplication).container }
-    private val pipeline by lazy { TrackPipeline(container.database.tracks(), container.h3, "live") }
+    private val account by lazy { container.account }
+    private val pipeline by lazy { TrackPipeline(account.database.tracks(), container.h3, "live") }
 
     private val callback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
@@ -43,9 +44,9 @@ class LocationService : LifecycleService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
-        if (intent?.action == ACTION_STOP) {
+        if (intent?.action == ACTION_STOP || intent?.action == ACTION_DISCARD) {
             client.removeLocationUpdates(callback)
-            lifecycleScope.launchCatching(container.errors) { pipeline.finish() }
+            if (intent.action == ACTION_STOP) lifecycleScope.launchCatching(container.errors) { pipeline.finish() }
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
@@ -67,7 +68,7 @@ class LocationService : LifecycleService() {
         val now = System.currentTimeMillis()
         if (now - lastVisitCheck < VISIT_CHECK_MILLIS) return
         lastVisitCheck = now
-        container.feedback.checkVisits(container.history.stays())
+        account.feedback.checkVisits(account.history.stays())
     }
 
     @SuppressLint("MissingPermission")
@@ -101,6 +102,7 @@ class LocationService : LifecycleService() {
 
     companion object {
         private const val ACTION_STOP = "stop"
+        private const val ACTION_DISCARD = "discard"
         private const val CHANNEL_ID = "recording"
         private const val NOTIFICATION_ID = 1
         private const val INTERVAL_MILLIS = 15_000L
@@ -112,6 +114,10 @@ class LocationService : LifecycleService() {
 
         fun stop(context: Context) {
             context.startService(Intent(context, LocationService::class.java).setAction(ACTION_STOP))
+        }
+
+        fun discard(context: Context) {
+            context.startService(Intent(context, LocationService::class.java).setAction(ACTION_DISCARD))
         }
     }
 }

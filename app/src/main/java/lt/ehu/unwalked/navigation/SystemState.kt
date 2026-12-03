@@ -6,6 +6,8 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.PowerManager
 import android.provider.Settings
+import android.widget.Toast
+import lt.ehu.unwalked.MainActivity
 
 object SystemState {
     fun batterySaver(context: Context): Boolean = context.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
@@ -19,6 +21,11 @@ object SystemState {
     fun openBatterySaver(context: Context) = open(context, Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS))
 
     fun openLocationSettings(context: Context) = open(context, Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+
+    fun restart(context: Context, message: String) {
+        context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        Toast.makeText(context.applicationContext, message, Toast.LENGTH_LONG).show()
+    }
 
     private fun open(context: Context, intent: Intent) {
         runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
