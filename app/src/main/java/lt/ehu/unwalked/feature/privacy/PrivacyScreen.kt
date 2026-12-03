@@ -150,7 +150,7 @@ fun PrivacyScreen(state: PrivacyUiState, online: Boolean, actions: PrivacyAction
             LinkRow("Privacy policy", "What is collected, why and your rights", onClick = actions.onPrivacyPolicy, tag = "privacyPolicy")
         }
         Group("Developer options") {
-            LinkRow("Generate sample walks", "Half a year of walks on real streets around you. Needs internet", enabled = !state.busy, onClick = actions.onSample)
+            LinkRow("Generate sample walks", "Half a year of walks around you and trips to 5 capitals. Needs internet", enabled = !state.busy, onClick = actions.onSample)
         }
         Text(
             "Version ${BuildConfig.VERSION_NAME}",

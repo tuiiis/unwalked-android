@@ -15,6 +15,7 @@ import lt.ehu.unwalked.data.route.RoutedPath
 import lt.ehu.unwalked.domain.route.LatLon
 import lt.ehu.unwalked.domain.tracking.GeoMath
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -72,6 +73,17 @@ class SampleWalksTest {
         assertTrue(added > 0)
         assertTrue(database.tracks().pointCount("sample") > 0)
         assertTrue(history.habitual().visited.size > 100)
+    }
+
+    @Test
+    fun tripsGoToFiveCapitalsAwayFromHome() = runBlocking {
+        val fixes = SampleWalks(straight, ZoneOffset.UTC).generate(home, now, random = Random(7))
+        val abroad = fixes.filter { GeoMath.distanceMeters(it.lat, it.lon, home.lat, home.lon) > 100_000 }
+
+        val cities = mutableListOf<lt.ehu.unwalked.domain.tracking.Fix>()
+        abroad.forEach { fix -> if (cities.none { GeoMath.distanceMeters(it, fix) < 20_000 }) cities += fix }
+
+        assertEquals(5, cities.size)
     }
 
     @Test

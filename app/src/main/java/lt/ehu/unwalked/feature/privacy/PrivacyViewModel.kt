@@ -32,7 +32,7 @@ import timber.log.Timber
 
 enum class LongTask(val title: String, val body: String, val cancelled: String, val failed: String) {
     Timeline("Importing Google Timeline", "This can take a minute. Keep the app open.", "Import cancelled. Nothing was added.", "Could not read this file. Choose the Timeline.json exported from Android settings."),
-    Sample("Generating sample walks", "Building walks on real streets around you. This takes about a minute. Keep the app open.", "Generation cancelled. Nothing was added.", "Could not build sample walks. Check the internet connection and try again."),
+    Sample("Generating sample walks", "Building walks on real streets around you and in 5 capitals. This takes a minute or two. Keep the app open.", "Generation cancelled. Nothing was added.", "Could not build sample walks. Check the internet connection and try again."),
 }
 
 data class PrivacyUiState(
@@ -131,7 +131,7 @@ class PrivacyViewModel(
     }) { history.importGoogleTimeline(input) }
 
     fun loadSample() = run(LongTask.Sample, { added ->
-        if (added == 0) "Could not build sample walks. Check the internet connection and try again." else "Added half a year of sample walks around you."
+        if (added == 0) "Could not build sample walks. Check the internet connection and try again." else "Added half a year of sample walks around you and in other capitals."
     }) {
         val home = history.lastKnownPosition()?.let { LatLon(it.lat, it.lon) } ?: startingPoint() ?: LatLon.VILNIUS
         history.importSample(sample.generate(home, now()))

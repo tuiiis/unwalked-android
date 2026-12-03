@@ -10,7 +10,7 @@ Kotlin, Jetpack Compose with Material 3, MVVM with `StateFlow`, Room, Retrofit, 
 
 Install the debug APK from the [latest release](https://github.com/tuiiis/unwalked-android/releases/latest). It talks to the public API at https://unwalked-api-7820623db8c8.herokuapp.com. Sign in with `ona@example.test` and the password `Unwalked-test-1`, or create an account.
 
-To get a map without walking first, open Data and privacy from the profile icon and tap Generate sample walks under Developer options. It builds half a year of walks on real streets around your last recorded location, so it works in any city.
+To get a map without walking first, open Data and privacy from the profile icon and tap Generate sample walks under Developer options. It builds half a year of walks on real streets around your last recorded location and adds trips to five capitals, so it works in any city.
 
 ## Build and run
 
@@ -54,7 +54,7 @@ app/src/main/java/lt/ehu/unwalked/
 ./gradlew :app:testDebugUnitTest
 ```
 
-317 tests in 59 classes, all on the JVM, the Compose UI tests included through Robolectric. No emulator is needed. The report is written to `app/build/reports/tests/testDebugUnitTest/index.html`.
+318 tests in 59 classes, all on the JVM, the Compose UI tests included through Robolectric. No emulator is needed. The report is written to `app/build/reports/tests/testDebugUnitTest/index.html`.
 
 | Kind | Examples |
 |---|---|

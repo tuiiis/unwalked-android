@@ -33,7 +33,16 @@ class SampleWalks(
         val today = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
         val exploreOn = explorations.indices.associateBy { index -> days - ((index + 0.5) * days / explorations.size).toInt() }
         val fixes = mutableListOf<Fix>()
+        val trips = trips(home, days, random)
         for (offset in days downTo 1) {
+            val trip = trips[offset]
+            if (trip != null) {
+                trip.forEachIndexed { index, path ->
+                    val hour = TRIP_FIRST_HOUR + index * TRIP_HOURS_BETWEEN
+                    fixes += walk(path, today.minusDays(offset.toLong()).atTime(LocalTime.of(hour, random.nextInt(0, 50))).atZone(zone).toInstant().toEpochMilli(), random)
+                }
+                continue
+            }
             val era = ((days - offset) * ERAS / days).coerceAtMost(ERAS - 1)
             val usual = listOfNotNull(core) + eras[era]
             if (usual.isEmpty()) continue
@@ -48,6 +57,20 @@ class SampleWalks(
             }
         }
         return fixes.filter { it.time < nowMillis }
+    }
+
+    private suspend fun trips(home: LatLon, days: Int, random: Random): Map<Int, List<List<LatLon>>> {
+        val abroad = CAPITALS.filter { GeoMath.distanceMeters(it.lat, it.lon, home.lat, home.lon) > TRIP_MIN_METRES }.shuffled(random)
+        val visited = mutableListOf<List<List<LatLon>>>()
+        for (capital in abroad) {
+            if (visited.size == TRIPS) break
+            val paths = (0 until ROUTES_PER_TRIP).mapNotNull { loop(capital, random, FAR_MIN_METRES, FAR_MAX_METRES, bearing = it * 360.0 / ROUTES_PER_TRIP) }
+            if (paths.isNotEmpty()) visited += paths
+        }
+        return visited.flatMapIndexed { index, paths ->
+            val firstDay = days - ((index + 0.5) * days / TRIPS).toInt()
+            paths.chunked(TRIP_WALKS_PER_DAY).mapIndexed { day, walks -> firstDay - day to walks }
+        }.toMap()
     }
 
     private suspend fun loop(home: LatLon, random: Random, minMetres: Double, maxMetres: Double, bearing: Double): List<LatLon>? {
@@ -91,6 +114,27 @@ class SampleWalks(
 
     companion object {
         const val DAYS = 182
+        private val CAPITALS = listOf(
+            LatLon(54.6872, 25.2797),
+            LatLon(56.9489, 24.1064),
+            LatLon(59.4370, 24.7536),
+            LatLon(52.2297, 21.0122),
+            LatLon(52.5200, 13.4050),
+            LatLon(50.0875, 14.4213),
+            LatLon(48.2082, 16.3738),
+            LatLon(47.4979, 19.0402),
+            LatLon(55.6761, 12.5683),
+            LatLon(48.8566, 2.3522),
+            LatLon(40.4168, -3.7038),
+            LatLon(41.9028, 12.4964),
+            LatLon(38.7139, -9.1394),
+        )
+        private const val TRIPS = 5
+        private const val ROUTES_PER_TRIP = 3
+        private const val TRIP_WALKS_PER_DAY = 2
+        private const val TRIP_FIRST_HOUR = 11
+        private const val TRIP_HOURS_BETWEEN = 5
+        private const val TRIP_MIN_METRES = 100_000.0
         private const val ERAS = 3
         private const val ROUTES_PER_ERA = 2
         private const val ERA_GROWTH = 0.4
