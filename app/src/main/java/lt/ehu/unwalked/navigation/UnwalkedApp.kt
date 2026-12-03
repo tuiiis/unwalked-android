@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -69,9 +70,11 @@ import lt.ehu.unwalked.core.ui.components.isLandscape
 import lt.ehu.unwalked.core.ui.map.HeatMap
 import lt.ehu.unwalked.core.ui.map.MapMarker
 import lt.ehu.unwalked.core.ui.map.MapPlace
+import lt.ehu.unwalked.core.ui.map.mapPicture
 import lt.ehu.unwalked.core.ui.motion.Motion
 import lt.ehu.unwalked.core.ui.theme.BackdropHolder
 import lt.ehu.unwalked.core.ui.theme.LocalBackdrop
+import lt.ehu.unwalked.core.ui.theme.LocalPalette
 import lt.ehu.unwalked.core.ui.theme.Palette
 import lt.ehu.unwalked.core.ui.theme.SoftIcons
 import lt.ehu.unwalked.core.ui.theme.glass
@@ -176,7 +179,7 @@ private fun MainFlow(container: AppContainer) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val destination = entry?.destination
-    val calculator = remember { StatsCalculator(childrenPerArea = 343, gazetteer = { container.gazetteer }) }
+    val calculator = remember { StatsCalculator(childrenPerArea = 343, gazetteer = { container.gazetteer }, nearby = Cells::nearby) }
     val start = remember { if (container.preferences.interestsAsked) MapHome else Interests }
     val discover = rememberDiscover(container)
 
@@ -265,7 +268,20 @@ private fun MainFlow(container: AppContainer) {
                         composable<Stats> {
                             val vm = rememberViewModel { StatsViewModel(container.history, calculator, container.places, container.h3) }
                             val state by vm.state.collectAsStateWithLifecycle()
-                            StatsScreen(state, vm::select, onOpenMap = { nav.switchTab(MapHome) })
+                            val context = LocalContext.current
+                            val density = LocalDensity.current.density
+                            val dark = LocalPalette.current.isDark
+                            StatsScreen(
+                                state,
+                                vm::select,
+                                onOpenMap = { nav.switchTab(MapHome) },
+                                onOpenCity = { city ->
+                                    container.mapPeriod.value = state.period
+                                    container.mapFocus.value = LatLon(city.lat, city.lon)
+                                    nav.switchTab(MapHome)
+                                },
+                                fogPicture = { frame, size -> mapPicture(context, frame, size.width, size.height, density, dark) },
+                            )
                         }
                         composable<Walk> {
                             val vm = rememberViewModel { WalkViewModel() }
@@ -439,6 +455,8 @@ private fun MapRoute(container: AppContainer, nav: NavHostController, calculator
     LaunchedEffect(recording) {
         if (recording && Permissions.hasLocation(context)) LocationService.start(context)
     }
+    val focus by container.mapFocus.collectAsStateWithLifecycle()
+    LaunchedEffect(focus) { if (focus != null) vm.showAtLeast(container.mapPeriod.value) }
     LaunchedEffect(state.streaks) {
         container.shownStreaks.value = state.streaks
     }
@@ -487,6 +505,9 @@ private fun MapRoute(container: AppContainer, nav: NavHostController, calculator
             revealPlaces = true,
             fitToPlaces = suggestions.query.isNotBlank(),
             startAt = startAt,
+            cities = state.cities,
+            focus = focus,
+            onFocused = { container.mapFocus.value = null },
             onPlaceClick = { id -> suggested.firstOrNull { it.place.id == id }?.let { nav.openPlace(discover, it) } },
         )
     }

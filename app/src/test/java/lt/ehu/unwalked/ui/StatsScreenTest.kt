@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import lt.ehu.unwalked.core.ui.theme.UnwalkedTheme
+import lt.ehu.unwalked.domain.route.LatLon
 import lt.ehu.unwalked.domain.stats.City
 import lt.ehu.unwalked.domain.stats.CityDays
 import lt.ehu.unwalked.domain.stats.CountryDays
@@ -15,8 +16,10 @@ import lt.ehu.unwalked.domain.stats.Period
 import lt.ehu.unwalked.domain.stats.PeriodRange
 import lt.ehu.unwalked.domain.stats.PeriodStats
 import lt.ehu.unwalked.domain.stats.Travel
+import lt.ehu.unwalked.domain.stats.Walk
 import lt.ehu.unwalked.feature.stats.StatsScreen
 import lt.ehu.unwalked.feature.stats.StatsUiState
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -40,15 +43,33 @@ class StatsScreenTest {
 
     @Test
     fun aCountryShowsItsNameAndZoomsToTheCityWithMostWalks() {
+        var opened: City? = null
         val stats = PeriodStats(26, 140, 3, 41.2, 38, 4, null, 412, travel = Travel(cities, countries, vilnius, 85, 7))
-        compose.setContent { UnwalkedTheme { StatsScreen(StatsUiState(loading = false, period = Period.Month, range = PeriodRange(0, 1, 0, "November 2026", "What is new this month"), stats = stats), {}, {}) } }
+        compose.setContent { UnwalkedTheme { StatsScreen(StatsUiState(loading = false, period = Period.Month, range = PeriodRange(0, 1, 0, "November 2026", "What is new this month"), stats = stats), {}, {}, onOpenCity = { opened = it }) } }
 
         compose.onNodeWithContentDescription("Country CZ").performScrollTo().assertIsDisplayed()
         compose.onNodeWithContentDescription("Poland").performScrollTo().performClick()
         compose.onNodeWithText("Poland").assertIsDisplayed()
         compose.onNodeWithContentDescription("Globe zoomed to Warsaw").assertExists()
+        compose.onNodeWithContentDescription("Open Warsaw on the map").performClick()
+        assertEquals("Warsaw", opened?.name)
 
         compose.onNodeWithContentDescription("Poland").performClick()
         compose.onNodeWithContentDescription("Globe with 3 cities you walked in").assertExists()
+    }
+
+    @Test
+    fun fogBadgesAndTheLongestWalkReplaceThePlainRows() {
+        val path = listOf(LatLon(54.69, 25.28), LatLon(54.70, 25.29), LatLon(54.69, 25.30))
+        val stats = PeriodStats(26, 140, 3, 41.2, 18, 4, Walk(0, 2.5, 34 * 60_000L), 441, longestPath = path)
+        val state = StatsUiState(loading = false, period = Period.Month, range = PeriodRange(0, 1, 0, "November 2026", "What is new this month"), stats = stats, longestWalkDay = "2 December", cleared = path)
+        compose.setContent { UnwalkedTheme { StatsScreen(state, {}, {}) } }
+
+        compose.onNodeWithText("18% of your area is out of the fog").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Clear streets are the ones you walked, up 4% this period").assertExists()
+        compose.onNodeWithContentDescription("100 streets, earned").assertExists()
+        compose.onNodeWithContentDescription("500 streets, not earned yet").assertExists()
+        compose.onNodeWithText("59 streets to the next badge").assertExists()
+        compose.onNodeWithText("2.5 km on 2 December, 34 min").performScrollTo().assertIsDisplayed()
     }
 }

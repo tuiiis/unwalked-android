@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.withContext
 import lt.ehu.unwalked.core.error.AppError
 import lt.ehu.unwalked.core.error.ErrorReporter
 import lt.ehu.unwalked.core.error.Outcome
@@ -51,6 +53,7 @@ data class MapUiState(
     val recording: RecordingStatus = RecordingStatus.Off,
     val walk: WalkRoute? = null,
     val showFindNew: Boolean = true,
+    val cities: List<LatLon> = emptyList(),
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -80,7 +83,10 @@ class MapViewModel(
 
     private val streaks = combine(history.cellVisits, period) { visits, selected ->
         Periods.range(selected, now(), zone, visits.minOfOrNull { it.firstSeen }).start to visits.isEmpty()
-    }.distinctUntilChanged().mapLatest { (since, _) -> history.streaks(since) }
+    }.distinctUntilChanged().mapLatest { (since, _) ->
+        val lines = history.streaks(since)
+        lines to withContext(Dispatchers.Default) { calculator.cities(lines.flatMap { it.points }).map { LatLon(it.lat, it.lon) } }
+    }
 
     private val base = combine(history.cellVisits, period, status, activeWalk, preferences.foundSomethingNew) { visits, selected, recording, walk, found ->
         val range = Periods.range(selected, now(), zone, visits.minOfOrNull { it.firstSeen })
@@ -97,7 +103,7 @@ class MapViewModel(
         )
     }
 
-    val state: StateFlow<MapUiState> = combine(base, streaks.onStart { emit(emptyList()) }) { ui, lines -> ui.copy(streaks = lines) }
+    val state: StateFlow<MapUiState> = combine(base, streaks.onStart { emit(emptyList<Streak>() to emptyList()) }) { ui, (lines, cities) -> ui.copy(streaks = lines, cities = cities) }
         .catch {
             errors.log(AppError.Unexpected(it.message ?: it.javaClass.simpleName))
             emit(MapUiState(loading = false))
@@ -143,6 +149,10 @@ class MapViewModel(
 
     fun selectPeriod(value: Period) {
         period.value = value
+    }
+
+    fun showAtLeast(value: Period) {
+        if (period.value < value) period.value = value
     }
 
     fun startRecording() {

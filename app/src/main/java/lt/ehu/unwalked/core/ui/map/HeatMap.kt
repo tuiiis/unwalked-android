@@ -107,6 +107,9 @@ fun HeatMap(
     places: List<MapPlace> = emptyList(),
     selectedPlace: Long? = null,
     onPlaceClick: (Long?) -> Unit = {},
+    cities: List<LatLon> = emptyList(),
+    focus: LatLon? = null,
+    onFocused: () -> Unit = {},
 ) {
     val palette = LocalPalette.current
     val currentOnPlaceClick by rememberUpdatedState(onPlaceClick)
@@ -159,10 +162,12 @@ fun HeatMap(
             loaded.setStyle(if (palette.isDark) Style.Builder().fromJson(MapStyle.dark) else Style.Builder().fromUri(MapStyle.LIGHT)) { ready ->
                 ready.addSource(GeoJsonSource(TRAIL))
                 ready.addSource(GeoJsonSource(ROUTE))
+                ready.addSource(GeoJsonSource(CITIES))
                 ready.addSource(GeoJsonSource(MARKER))
                 ready.addSource(GeoJsonSource(POSITION))
                 trailLayers(palette).forEach { ready.addLayerBelow(it, if (palette.isDark) MapStyle.DARK_LABELS else MapStyle.LIGHT_LABELS) }
                 routeLayers(palette.route.toArgb(), palette.isDark).forEach(ready::addLayer)
+                cityDots(palette.accent, palette.isDark).forEach(ready::addLayer)
                 ready.addSource(GeoJsonSource(PLACES))
                 ready.addSource(GeoJsonSource(CHOSEN))
                 ready.addPins(palette, pinIcons, density)
@@ -221,6 +226,22 @@ fun HeatMap(
         revealed = false
         morph = rebuilt
         building = false
+    }
+
+    LaunchedEffect(style, cities) {
+        val ready = style ?: return@LaunchedEffect
+        ready.source(CITIES)?.setGeoJson(FeatureCollection.fromFeatures(cities.map { Feature.fromGeometry(Point.fromLngLat(it.lon, it.lat)) }))
+    }
+
+    LaunchedEffect(style, focus, cells) {
+        val target = map ?: return@LaunchedEffect
+        if (style == null || focus == null || cells.isEmpty()) return@LaunchedEffect
+        centred = true
+        val around = cells.filter { cell -> h3.cellToLatLng(cell.cell).let { GeoMath.distanceMeters(it.lat, it.lng, focus.lat, focus.lon) } <= CITY_METRES }
+        val centre = if (around.isEmpty()) focus else busiestArea(h3, around)
+        target.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(centre.lat, centre.lon), SUMMARY_ZOOM))
+        target.scrollBy(0f, -mapView.height * SUMMARY_SHIFT)
+        onFocused()
     }
 
     LaunchedEffect(style, startAt) {
@@ -477,6 +498,23 @@ private fun placeDots(source: String, color: Color, radius: Float, glow: Float):
     )
 }
 
+private fun cityDots(color: Color, dark: Boolean): List<CircleLayer> {
+    val fade = { opacity: Float -> byZoom(CITY_LIGHTS_FULL_ZOOM to opacity, CITY_LIGHTS_OFF_ZOOM to 0f) }
+    return listOf(
+        CircleLayer("$CITIES-bloom", CITIES).withProperties(
+            PropertyFactory.circleRadius(byZoom(2f to 12f, 8f to 26f)),
+            PropertyFactory.circleColor(color.toArgb()),
+            PropertyFactory.circleBlur(1f),
+            PropertyFactory.circleOpacity(fade(if (dark) 0.75f else 0.5f)),
+        ),
+        CircleLayer(CITIES, CITIES).withProperties(
+            PropertyFactory.circleRadius(byZoom(2f to 3f, 8f to 5f)),
+            PropertyFactory.circleColor(if (dark) Color.White.toArgb() else color.toArgb()),
+            PropertyFactory.circleOpacity(fade(1f)),
+        ),
+    )
+}
+
 private fun dotBloom(id: String, source: String, color: Expression, radius: Expression): CircleLayer =
     CircleLayer(id, source).withProperties(
         PropertyFactory.circleRadius(radius),
@@ -564,6 +602,10 @@ private const val FOCUS_MILLIS = 700
 private const val CONTEXT_MAX_METERS = 1_500.0
 private const val BUSIEST_AREA_RESOLUTION = 8
 private const val MARKER = "marker"
+private const val CITIES = "cities"
+private const val CITY_LIGHTS_FULL_ZOOM = 8.5f
+private const val CITY_LIGHTS_OFF_ZOOM = 10.5f
+private const val CITY_METRES = 30_000.0
 private const val POSITION = "position"
 private const val PLACES = "places"
 private const val CHOSEN = "places-chosen"

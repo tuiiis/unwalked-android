@@ -54,7 +54,7 @@ app/src/main/java/lt/ehu/unwalked/
 ./gradlew :app:testDebugUnitTest
 ```
 
-315 tests in 59 classes, all on the JVM, the Compose UI tests included through Robolectric. No emulator is needed. The report is written to `app/build/reports/tests/testDebugUnitTest/index.html`.
+317 tests in 59 classes, all on the JVM, the Compose UI tests included through Robolectric. No emulator is needed. The report is written to `app/build/reports/tests/testDebugUnitTest/index.html`.
 
 | Kind | Examples |
 |---|---|

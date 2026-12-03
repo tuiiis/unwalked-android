@@ -38,8 +38,10 @@ import lt.ehu.unwalked.data.settings.ThemePreference
 import lt.ehu.unwalked.data.streets.CachedTileSource
 import lt.ehu.unwalked.data.streets.WalkedStreets
 import lt.ehu.unwalked.domain.recommendation.CandidateCells
+import lt.ehu.unwalked.domain.route.LatLon
 import lt.ehu.unwalked.domain.route.WalkRoute
 import lt.ehu.unwalked.domain.stats.Gazetteer
+import lt.ehu.unwalked.domain.stats.Period
 import lt.ehu.unwalked.domain.tracking.Streak
 import lt.ehu.unwalked.tracking.LocationService
 import okhttp3.OkHttpClient
@@ -54,6 +56,8 @@ class AppContainer(context: Context) {
     val errors = ErrorReporter()
     val activeWalk: MutableStateFlow<WalkRoute?> get() = account.activeWalk
     val shownStreaks = MutableStateFlow<List<Streak>>(emptyList())
+    val mapFocus = MutableStateFlow<LatLon?>(null)
+    val mapPeriod = MutableStateFlow(Period.Month)
     val shownSince = MutableStateFlow(0L)
     val dataVersion = MutableStateFlow(0)
     val askVisit = MutableStateFlow<Long?>(null)
@@ -88,6 +92,7 @@ class AppContainer(context: Context) {
     }
 
     private suspend fun forgetCaches() {
+        mapFocus.value = null
         shownStreaks.value = emptyList()
         knownAreas.clear()
         walkedStreets.forget()

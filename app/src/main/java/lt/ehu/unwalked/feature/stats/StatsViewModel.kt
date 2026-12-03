@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.stateIn
 import lt.ehu.unwalked.core.error.Outcome
 import lt.ehu.unwalked.data.history.HistoryRepository
 import lt.ehu.unwalked.data.places.PlacesRepository
+import lt.ehu.unwalked.domain.route.LatLon
 import lt.ehu.unwalked.domain.stats.FavouritePlaces
 import lt.ehu.unwalked.domain.stats.Period
 import lt.ehu.unwalked.domain.stats.PeriodRange
@@ -35,6 +36,7 @@ data class StatsUiState(
     val stats: PeriodStats? = null,
     val longestWalkDay: String? = null,
     val places: PlaceHabits? = null,
+    val cleared: List<LatLon> = emptyList(),
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -59,6 +61,7 @@ class StatsViewModel(
             range = range,
             stats = stats,
             longestWalkDay = stats.longestWalk?.let { StatsCalculator.dayLabel(it.start, zone) },
+            cleared = h3?.let { grid -> calculator.aroundHome(cells).filter { it.firstSeen <= range.end }.map { visit -> grid.cellToLatLng(visit.cell).let { LatLon(it.lat, it.lng) } } }.orEmpty(),
         )
     }.flowOn(Dispatchers.Default)
 

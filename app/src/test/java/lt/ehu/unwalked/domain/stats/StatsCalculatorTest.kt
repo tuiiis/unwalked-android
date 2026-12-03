@@ -51,6 +51,15 @@ class StatsCalculatorTest {
     }
 
     @Test
+    fun tripsFarFromHomeDoNotLowerTheExploredShare() {
+        val home = (1L..3L).map { CellVisit(it, 100, 0, 0, passes = 5) }
+        val trip = (4L..8L).map { CellVisit(it, 900, 0, 0) }
+        val aroundHome = StatsCalculator(childrenPerArea = 10, nearby = { area, centre -> area == centre })
+        assertEquals(30, aroundHome.explored(home + trip))
+        assertEquals(40, calculator.explored(home + trip))
+    }
+
+    @Test
     fun walksSplitOnLongGapsAndVehicleSpeed() {
         val start = day(11, 5)
         val walk = (0..10).map { TimedPoint(start + it * 60_000L, 54.68 + it * 0.0007, 25.28) }

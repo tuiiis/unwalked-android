@@ -29,8 +29,8 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.LocalFireDepartment
 import androidx.compose.material.icons.outlined.QueryStats
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
@@ -50,18 +50,25 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -69,6 +76,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import java.time.DayOfWeek
 import java.time.format.TextStyle
@@ -88,6 +96,7 @@ import lt.ehu.unwalked.core.ui.components.MessageState
 import lt.ehu.unwalked.core.ui.components.SkeletonBlock
 import lt.ehu.unwalked.core.ui.components.StatTile
 import lt.ehu.unwalked.core.ui.components.readableWidth
+import lt.ehu.unwalked.core.ui.map.MapFrame
 import lt.ehu.unwalked.core.ui.theme.LocalPalette
 import lt.ehu.unwalked.core.ui.theme.Palette
 import lt.ehu.unwalked.core.ui.theme.PaletteColors
@@ -96,17 +105,25 @@ import lt.ehu.unwalked.core.ui.theme.glassBackdrop
 import lt.ehu.unwalked.core.ui.theme.softBackground
 import lt.ehu.unwalked.core.ui.theme.softCard
 import lt.ehu.unwalked.domain.recommendation.CategoryGroup
+import lt.ehu.unwalked.domain.route.LatLon
 import lt.ehu.unwalked.domain.stats.City
 import lt.ehu.unwalked.domain.stats.CountryDays
 import lt.ehu.unwalked.domain.stats.CountryOutlines
 import lt.ehu.unwalked.domain.stats.FunFact
 import lt.ehu.unwalked.domain.stats.Period
+import lt.ehu.unwalked.domain.stats.PeriodStats
 import lt.ehu.unwalked.domain.stats.PlaceHabits
 import lt.ehu.unwalked.domain.stats.Travel
 import lt.ehu.unwalked.feature.map.label
 
 @Composable
-fun StatsScreen(state: StatsUiState, onPeriod: (Period) -> Unit, onOpenMap: () -> Unit) {
+fun StatsScreen(
+    state: StatsUiState,
+    onPeriod: (Period) -> Unit,
+    onOpenMap: () -> Unit,
+    onOpenCity: (City) -> Unit = {},
+    fogPicture: suspend (MapFrame, IntSize) -> ImageBitmap? = { _, _ -> null },
+) {
     Column(
         Modifier
             .fillMaxSize()
@@ -144,7 +161,7 @@ fun StatsScreen(state: StatsUiState, onPeriod: (Period) -> Unit, onOpenMap: () -
                     StatTile(stats.newPlaces.toString(), "new places", Modifier.weight(1f), SoftIcons.Place)
                     StatTile(String.format(Locale.US, "%.0f km", stats.walkedKm), "walked", Modifier.weight(1f), SoftIcons.Walk)
                 }
-                stats.travel?.let { TravelCard(it) }
+                stats.travel?.let { TravelCard(it, onOpenCity) }
                 stats.facts.filterIsInstance<FunFact.Distance>().firstOrNull()?.let { DistanceCard(it) }
                 stats.facts.filterIsInstance<FunFact.Pace>().firstOrNull()?.let { PaceCard(it) }
                 stats.facts.filterIsInstance<FunFact.TimeOfDay>().firstOrNull()?.let { TimeOfDayCard(it) }
@@ -156,19 +173,9 @@ fun StatsScreen(state: StatsUiState, onPeriod: (Period) -> Unit, onOpenMap: () -
                         records.forEach { RecordCard(it, Modifier.weight(1f).fillMaxHeight()) }
                     }
                 }
-                Column(Modifier.fillMaxWidth().softCard(MaterialTheme.shapes.large).padding(horizontal = 20.dp, vertical = 6.dp)) {
-                    StatRow(
-                        "Explored your usual area",
-                        "${stats.exploredPercent}%" + (stats.exploredDelta?.takeIf { it != 0 }?.let { if (it > 0) ", up $it% this period" else ", down ${-it}%" } ?: ""),
-                    )
-                    HorizontalDivider(color = Palette.Line)
-                    StatRow("Streets and squares you have visited", if (state.period == Period.AllTime || stats.totalCells == stats.visitedCells) "${stats.totalCells} in total" else "${stats.totalCells} in total, ${stats.visitedCells} in this period")
-                    HorizontalDivider(color = Palette.Line)
-                    StatRow(
-                        "Longest walk",
-                        stats.longestWalk?.let { String.format(Locale.US, "%.1f km on %s", it.kilometres, state.longestWalkDay) } ?: "No walks longer than 300 m yet",
-                    )
-                }
+                FogCard(stats, state.cleared, fogPicture)
+                BadgesCard(stats, state.period)
+                AdventureCard(stats, state.longestWalkDay)
                 Text("Cities from GeoNames, CC BY 4.0", style = MaterialTheme.typography.labelSmall, color = Palette.Muted)
             }
         }
@@ -202,12 +209,19 @@ private fun Caption(text: String) {
 }
 
 @Composable
-private fun TravelCard(travel: Travel) {
+private fun TravelCard(travel: Travel, onOpenCity: (City) -> Unit) {
     var chosen by remember(travel) { mutableStateOf<CountryDays?>(null) }
     val focus = chosen?.let(travel::busiestCity)
     Card {
         Title(if (travel.cities.size == 1) "Home turf: ${travel.home.name}" else "${travel.cities.size} cities, ${travel.countries.size} ${if (travel.countries.size == 1) "country" else "countries"}")
-        Globe(travel, focus?.city, Modifier.fillMaxWidth().aspectRatio(1.25f).semantics { contentDescription = focus?.let { "Globe zoomed to ${it.city.name}" } ?: "Globe with ${travel.cities.size} cities you walked in" })
+        Box {
+            Globe(travel, focus?.city, Modifier.fillMaxWidth().aspectRatio(1.25f).semantics { contentDescription = focus?.let { "Globe zoomed to ${it.city.name}" } ?: "Globe with ${travel.cities.size} cities you walked in" })
+            focus?.city?.let { city ->
+                IconButton(onClick = { onOpenCity(city) }, modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).size(48.dp).background(Palette.PanelHigh.copy(alpha = 0.9f), CircleShape)) {
+                    Icon(SoftIcons.Map, contentDescription = "Open ${city.name} on the map", tint = Palette.Accent)
+                }
+            }
+        }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) { travel.countries.forEach { country -> CountryFlag(country, country == chosen) { chosen = country.takeIf { it != chosen } } } }
         val local = travel.homeShare
         Row(Modifier.fillMaxWidth().height(10.dp).clip(MaterialTheme.shapes.small)) {
@@ -323,15 +337,17 @@ private fun Globe(travel: Travel, focus: City?, modifier: Modifier) {
                 drawCircle(colour.copy(alpha = 0.25f), dot * 2.2f, at)
                 drawCircle(colour, dot, at)
             }
-            val placed = mutableListOf<Offset>()
+            val placed = mutableListOf<Rect>()
             travel.cities.forEach { stay ->
                 if (placed.size >= MAX_LABELS) return@forEach
                 val (x, y, visible) = project(stay.city.lat, stay.city.lon)
                 if (!visible) return@forEach
                 val at = centre + Offset(x * radius, y * radius)
-                if (placed.any { (it - at).getDistance() < LABEL_GAP_DP.dp.toPx() }) return@forEach
-                placed += at
-                drawContext.canvas.nativeCanvas.drawText(stay.city.name, at.x + 10.dp.toPx(), at.y + 4.dp.toPx(), labels)
+                val corner = Offset(at.x + 10.dp.toPx(), at.y - 10.dp.toPx())
+                val box = Rect(corner, Size(labels.measureText(stay.city.name), labels.textSize * 1.4f))
+                if (box.right > size.width || placed.any { it.overlaps(box) }) return@forEach
+                placed += box
+                drawContext.canvas.nativeCanvas.drawText(stay.city.name, corner.x, at.y + 4.dp.toPx(), labels)
             }
         }
     }
@@ -511,15 +527,121 @@ private fun RecordCard(fact: FunFact, modifier: Modifier) {
 }
 
 @Composable
-private fun StatRow(title: String, value: String) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
-        Text(title, style = MaterialTheme.typography.titleSmall)
-        Text(value, style = MaterialTheme.typography.bodyMedium, color = Palette.Muted)
+private fun FogCard(stats: PeriodStats, cleared: List<LatLon>, picture: suspend (MapFrame, IntSize) -> ImageBitmap?) {
+    val p = LocalPalette.current
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    val inset = with(LocalDensity.current) { FOG_INSET_DP.dp.toPx() }
+    val frame = remember(cleared, size) { if (cleared.isEmpty() || size == IntSize.Zero) null else MapFrame(cleared, size.width.toFloat(), size.height.toFloat(), inset) }
+    val map by produceState<ImageBitmap?>(null, frame, p.isDark) { value = frame?.let { picture(it, size) } }
+    Card {
+        Title("${stats.exploredPercent}% of your area is out of the fog")
+        Caption(listOfNotNull("Clear streets are the ones you walked", stats.exploredDelta?.takeIf { it != 0 }?.let { if (it > 0) "up $it% this period" else "down ${-it}% this period" }).joinToString(", "))
+        Box(Modifier.fillMaxWidth().aspectRatio(1.1f).clip(MaterialTheme.shapes.medium).background(p.background).onSizeChanged { size = it }) {
+            Canvas(Modifier.fillMaxSize().graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).semantics { contentDescription = "Map of your area under fog, clear where you walked" }) {
+                frame ?: return@Canvas
+                val reach = frame.pixels(CLEAR_METRES).coerceAtLeast(CLEAR_MIN_DP.dp.toPx())
+                val spots = cleared.map(frame::place)
+                drawRect((if (p.isDark) p.background else p.outline).copy(alpha = FOG_ALPHA))
+                spots.forEach { drawCircle(Brush.radialGradient(0f to Color.Black, 0.3f to Color.Black, 1f to Color.Transparent, center = it, radius = reach), reach, it, blendMode = BlendMode.DstOut) }
+                spots.forEach { drawCircle(Brush.radialGradient(listOf(p.accent.copy(alpha = if (p.isDark) CLEAR_TINT_DARK else CLEAR_TINT_LIGHT), Color.Transparent), it, reach), reach, it, blendMode = BlendMode.DstOver) }
+                map?.let { drawImage(it, dstSize = IntSize(this.size.width.toInt(), this.size.height.toInt()), blendMode = BlendMode.DstOver) }
+            }
+            Text("© OpenStreetMap, OpenFreeMap", style = MaterialTheme.typography.labelSmall, color = p.foreground, modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp))
+        }
     }
 }
 
+@Composable
+private fun BadgesCard(stats: PeriodStats, period: Period) {
+    val p = LocalPalette.current
+    val next = BADGES.firstOrNull { it > stats.totalCells }
+    val shown = (next?.let(BADGES::indexOf) ?: BADGES.lastIndex).let { last -> BADGES.slice(maxOf(0, last - SHOWN_BADGES + 1)..maxOf(last, SHOWN_BADGES - 1)) }
+    Card {
+        Title("Street collector")
+        Caption(if (period == Period.AllTime || stats.totalCells == stats.visitedCells) "${streets(stats.totalCells)} visited" else "${streets(stats.totalCells)} in total, ${stats.visitedCells} in this period")
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            shown.forEach { badge ->
+                val earned = stats.totalCells >= badge
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .aspectRatio(1f)
+                        .clip(CircleShape)
+                        .background(if (earned) Brush.linearGradient(p.button) else Brush.linearGradient(listOf(p.panelHigh, p.panelHigh)))
+                        .clearAndSetSemantics { contentDescription = "$badge streets, ${if (earned) "earned" else "not earned yet"}" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(if (badge >= 10_000) "${badge / 1000}k" else "$badge", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = if (earned) p.onAccent else p.muted, maxLines = 1, softWrap = false)
+                }
+            }
+        }
+        Text(next?.let { "${streets(it - stats.totalCells)} to the next badge" } ?: "All badges earned", style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+private fun AdventureCard(stats: PeriodStats, day: String?) {
+    val p = LocalPalette.current
+    val walk = stats.longestWalk
+    Card {
+        Title("Your longest adventure")
+        if (walk == null) {
+            Caption("No walks longer than 300 m yet")
+        } else {
+            if (stats.longestPath.size > 1) {
+                Canvas(Modifier.fillMaxWidth().aspectRatio(1.6f).semantics { contentDescription = "Shape of your longest walk" }) {
+                    val points = stats.longestPath.map(fitted(stats.longestPath, size, 16.dp.toPx()))
+                    val shape = Path().apply {
+                        moveTo(points.first().x, points.first().y)
+                        points.zipWithNext().forEach { (from, to) -> quadraticTo(from.x, from.y, (from.x + to.x) / 2, (from.y + to.y) / 2) }
+                        lineTo(points.last().x, points.last().y)
+                    }
+                    drawPath(shape, p.route.copy(alpha = 0.2f), style = Stroke(12.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    drawPath(shape, p.route, style = Stroke(4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    drawCircle(p.foreground, 5.dp.toPx(), points.first())
+                    drawCircle(p.foreground, 5.dp.toPx(), points.last())
+                }
+            }
+            val minutes = ((walk.end - walk.start) / 60_000).toInt()
+            Text(
+                String.format(Locale.US, "%.1f km on %s", walk.kilometres, day) + if (minutes > 0) ", ${duration(minutes)}" else "",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    }
+}
+
+private fun fitted(points: List<LatLon>, size: Size, inset: Float): (LatLon) -> Offset {
+    val north = points.maxOf { it.lat }
+    val south = points.minOf { it.lat }
+    val west = points.minOf { it.lon }
+    val east = points.maxOf { it.lon }
+    val stretch = cos(Math.toRadians((north + south) / 2))
+    val width = ((east - west) * stretch).coerceAtLeast(MIN_SPAN)
+    val height = (north - south).coerceAtLeast(MIN_SPAN)
+    val scale = minOf((size.width - 2 * inset) / width, (size.height - 2 * inset) / height)
+    return { point ->
+        Offset(
+            (size.width / 2 + (point.lon - (west + east) / 2) * stretch * scale).toFloat(),
+            (size.height / 2 - (point.lat - (north + south) / 2) * scale).toFloat(),
+        )
+    }
+}
+
+private fun streets(count: Int) = if (count == 1) "1 street" else "$count streets"
+
+private fun duration(minutes: Int) = if (minutes < 60) "$minutes min" else "${minutes / 60} h" + if (minutes % 60 > 0) " ${minutes % 60} min" else ""
+
+private val BADGES = listOf(100, 500, 1000, 2500, 5000, 10_000, 25_000, 50_000)
+private const val SHOWN_BADGES = 4
+private const val FOG_INSET_DP = 16
+private const val FOG_ALPHA = 0.62f
+private const val CLEAR_METRES = 75.0
+private const val CLEAR_MIN_DP = 3
+private const val CLEAR_TINT_DARK = 0.5f
+private const val CLEAR_TINT_LIGHT = 0.15f
+private const val MIN_SPAN = 1e-5
 private const val MAX_LABELS = 5
-private const val LABEL_GAP_DP = 28
 private const val GLOBE_FILL = 0.8f
 private const val GLOBE_MAX_ZOOM = 6f
 private const val MAX_LISTED_CITIES = 6

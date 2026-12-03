@@ -4,6 +4,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.roundToInt
+import lt.ehu.unwalked.domain.route.LatLon
 
 data class CityDays(val city: City, val days: Int)
 
@@ -25,8 +26,7 @@ object TravelStats {
         val days = HashMap<LocalDate, MutableMap<City, Int>>()
         points.forEachIndexed { i, point ->
             if (i % SAMPLE_EVERY != 0) return@forEachIndexed
-            val key = (Math.round(point.lat * GRID) shl 32) xor (Math.round(point.lon * GRID) and 0xffffffffL)
-            val city = memo.getOrPut(key) { gazetteer.nearest(point.lat, point.lon) } ?: return@forEachIndexed
+            val city = memo.getOrPut(key(point.lat, point.lon)) { gazetteer.nearest(point.lat, point.lon) } ?: return@forEachIndexed
             val day = Instant.ofEpochMilli(point.time).atZone(zone).toLocalDate()
             days.getOrPut(day) { HashMap() }.merge(city, 1, Int::plus)
         }
@@ -43,6 +43,18 @@ object TravelStats {
         val away = counted.count { counts -> counts.any { (city, samples) -> city != home && samples >= MIN_SAMPLES_PER_DAY } }
         return Travel(cities, countries, home, (100.0 * homeDays / counted.size).roundToInt(), away)
     }
+
+    fun cities(points: List<LatLon>, gazetteer: Gazetteer): List<City> {
+        val memo = HashMap<Long, City?>()
+        val found = LinkedHashMap<City, Int>()
+        points.forEachIndexed { i, point ->
+            if (i % SAMPLE_EVERY != 0) return@forEachIndexed
+            memo.getOrPut(key(point.lat, point.lon)) { gazetteer.nearest(point.lat, point.lon) }?.let { found.merge(it, 1, Int::plus) }
+        }
+        return found.filterValues { it >= MIN_SAMPLES_PER_DAY }.keys.toList()
+    }
+
+    private fun key(lat: Double, lon: Double) = (Math.round(lat * GRID) shl 32) xor (Math.round(lon * GRID) and 0xffffffffL)
 
     private const val SAMPLE_EVERY = 5
     private const val GRID = 20.0

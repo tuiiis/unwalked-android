@@ -5,6 +5,7 @@ import java.time.ZoneId
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
+import lt.ehu.unwalked.domain.route.LatLon
 import lt.ehu.unwalked.domain.tracking.GeoMath
 
 data class CellVisit(val cell: Long, val areaCell: Long, val firstSeen: Long, val lastSeen: Long, val passes: Int = 1)
@@ -28,11 +29,17 @@ data class PeriodStats(
     val totalCells: Int,
     val facts: List<FunFact> = emptyList(),
     val travel: Travel? = null,
+    val longestPath: List<LatLon> = emptyList(),
 ) {
     val isEmpty: Boolean get() = visitedCells == 0 && walkedKm == 0.0
 }
 
-class StatsCalculator(private val childrenPerArea: Int, private val zone: ZoneId = ZoneId.systemDefault(), private val gazetteer: () -> Gazetteer? = { null }) {
+class StatsCalculator(
+    private val childrenPerArea: Int,
+    private val zone: ZoneId = ZoneId.systemDefault(),
+    private val gazetteer: () -> Gazetteer? = { null },
+    private val nearby: (area: Long, home: Long) -> Boolean = { _, _ -> true },
+) {
     fun calculate(
         range: PeriodRange,
         cells: List<CellVisit>,
@@ -45,9 +52,11 @@ class StatsCalculator(private val childrenPerArea: Int, private val zone: ZoneId
         val pointsInRange = points.filter { inRange(it.time) }
         val walks = walks(pointsInRange)
         val firstStayByPlace = stays.groupBy { it.placeKey }.mapValues { (_, visits) -> visits.minOf { it.start } }
+        val longest = walks.maxByOrNull { it.kilometres }?.takeIf { it.kilometres >= MIN_WALK_KM }
         val newPlaces = firstStayByPlace.values.count(inRange)
-        val explored = explored(cells.filter { it.firstSeen <= range.end })
-        val previousExplored = range.previousStart?.let { explored(cells.filter { it.firstSeen < range.start }) }
+        val around = aroundHome(cells)
+        val explored = share(around.filter { it.firstSeen <= range.end })
+        val previousExplored = range.previousStart?.let { share(around.filter { it.firstSeen < range.start }) }
         return PeriodStats(
             newCells = newCells.size,
             visitedCells = visited.size,
@@ -55,17 +64,38 @@ class StatsCalculator(private val childrenPerArea: Int, private val zone: ZoneId
             walkedKm = walks.sumOf { it.kilometres },
             exploredPercent = explored,
             exploredDelta = previousExplored?.let { explored - it },
-            longestWalk = walks.maxByOrNull { it.kilometres }?.takeIf { it.kilometres >= MIN_WALK_KM },
+            longestWalk = longest,
             totalCells = cells.size,
             facts = FunFacts.of(walks, newCells, zone),
             travel = gazetteer()?.let { TravelStats.of(pointsInRange, it, zone) },
+            longestPath = longest?.let { path(pointsInRange, it) }.orEmpty(),
         )
     }
 
-    fun explored(cells: List<CellVisit>): Int {
+    fun explored(cells: List<CellVisit>): Int = share(aroundHome(cells))
+
+    fun cities(points: List<LatLon>): List<City> = gazetteer()?.let { TravelStats.cities(points, it) }.orEmpty()
+
+    fun aroundHome(cells: List<CellVisit>): List<CellVisit> {
+        val home = cells.groupingBy { it.areaCell }.fold(0) { passes, visit -> passes + visit.passes }.maxByOrNull { it.value }?.key ?: return emptyList()
+        val areas = cells.map { it.areaCell }.toSet().filter { nearby(it, home) }.toSet()
+        return cells.filter { it.areaCell in areas }
+    }
+
+    private fun share(cells: List<CellVisit>): Int {
         if (cells.isEmpty()) return 0
         val areas = cells.map { it.areaCell }.toSet().size
         return (100.0 * cells.size / (areas * childrenPerArea)).roundToInt().coerceIn(0, 100)
+    }
+
+    private fun path(points: List<TimedPoint>, walk: Walk): List<LatLon> {
+        val usable = points.filter { it.accuracy <= MAX_ACCURACY_METERS && it.time in walk.start..walk.end }
+        val kept = mutableListOf<TimedPoint>()
+        usable.forEach { point ->
+            val last = kept.lastOrNull()
+            if (last == null || GeoMath.distanceMeters(last.lat, last.lon, point.lat, point.lon) >= MIN_STEP_METERS) kept += point
+        }
+        return kept.map { LatLon(it.lat, it.lon) }
     }
 
     fun walks(points: List<TimedPoint>): List<Walk> {
