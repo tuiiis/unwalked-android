@@ -68,7 +68,7 @@ class MapViewModel(
     private val zone: ZoneId = ZoneId.systemDefault(),
     private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
-    private val period = MutableStateFlow(Period.Year)
+    private val period = preferences.period
     private val startedAt = MutableStateFlow(now())
     private val ticks = flow {
         while (true) {
@@ -108,7 +108,7 @@ class MapViewModel(
             errors.log(AppError.Unexpected(it.message ?: it.javaClass.simpleName))
             emit(MapUiState(loading = false))
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MapUiState())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MapUiState(period = preferences.period.value))
 
     private val offRoute = OffRoute()
     private var rerouting = false
@@ -148,11 +148,7 @@ class MapViewModel(
     }
 
     fun selectPeriod(value: Period) {
-        period.value = value
-    }
-
-    fun showAtLeast(value: Period) {
-        if (period.value < value) period.value = value
+        preferences.setPeriod(value)
     }
 
     fun startRecording() {

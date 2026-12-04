@@ -6,7 +6,6 @@ import com.uber.h3core.H3Core
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
@@ -19,6 +18,7 @@ import kotlinx.coroutines.flow.stateIn
 import lt.unwalked.core.error.Outcome
 import lt.unwalked.data.history.HistoryRepository
 import lt.unwalked.data.places.PlacesRepository
+import lt.unwalked.data.settings.Preferences
 import lt.unwalked.domain.route.LatLon
 import lt.unwalked.domain.stats.FavouritePlaces
 import lt.unwalked.domain.stats.Period
@@ -43,12 +43,13 @@ data class StatsUiState(
 class StatsViewModel(
     private val history: HistoryRepository,
     private val calculator: StatsCalculator,
+    private val preferences: Preferences,
     private val places: PlacesRepository? = null,
     private val h3: H3Core? = null,
     private val zone: ZoneId = ZoneId.systemDefault(),
     private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
-    private val period = MutableStateFlow(Period.Month)
+    private val period = preferences.period
 
     private val ranges = combine(history.cellVisits, period) { cells, selected -> Periods.range(selected, now(), zone, cells.minOfOrNull { it.firstSeen }) }
 
@@ -75,10 +76,10 @@ class StatsViewModel(
             Timber.e(it, "Statistics failed")
             emit(StatsUiState(loading = false))
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StatsUiState())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StatsUiState(period = preferences.period.value))
 
     fun select(value: Period) {
-        period.value = value
+        preferences.setPeriod(value)
     }
 
     private suspend fun placeHabits(spots: List<Pair<Long, Int>>): PlaceHabits? {

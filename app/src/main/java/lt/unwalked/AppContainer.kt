@@ -41,7 +41,6 @@ import lt.unwalked.domain.recommendation.CandidateCells
 import lt.unwalked.domain.route.LatLon
 import lt.unwalked.domain.route.WalkRoute
 import lt.unwalked.domain.stats.Gazetteer
-import lt.unwalked.domain.stats.Period
 import lt.unwalked.domain.tracking.Streak
 import lt.unwalked.tracking.LocationService
 import okhttp3.OkHttpClient
@@ -57,7 +56,6 @@ class AppContainer(context: Context) {
     val activeWalk: MutableStateFlow<WalkRoute?> get() = account.activeWalk
     val shownStreaks = MutableStateFlow<List<Streak>>(emptyList())
     val mapFocus = MutableStateFlow<LatLon?>(null)
-    val mapPeriod = MutableStateFlow(Period.Month)
     val shownSince = MutableStateFlow(0L)
     val dataVersion = MutableStateFlow(0)
     val askVisit = MutableStateFlow<Long?>(null)

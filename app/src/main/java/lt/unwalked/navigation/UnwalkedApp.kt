@@ -266,7 +266,7 @@ private fun MainFlow(container: AppContainer) {
                             )
                         }
                         composable<Stats> {
-                            val vm = rememberViewModel { StatsViewModel(container.history, calculator, container.places, container.h3) }
+                            val vm = rememberViewModel { StatsViewModel(container.history, calculator, container.preferences, container.places, container.h3) }
                             val state by vm.state.collectAsStateWithLifecycle()
                             val context = LocalContext.current
                             val density = LocalDensity.current.density
@@ -276,7 +276,6 @@ private fun MainFlow(container: AppContainer) {
                                 vm::select,
                                 onOpenMap = { nav.switchTab(MapHome) },
                                 onOpenCity = { city ->
-                                    container.mapPeriod.value = state.period
                                     container.mapFocus.value = LatLon(city.lat, city.lon)
                                     nav.switchTab(MapHome)
                                 },
@@ -456,7 +455,6 @@ private fun MapRoute(container: AppContainer, nav: NavHostController, calculator
         if (recording && Permissions.hasLocation(context)) LocationService.start(context)
     }
     val focus by container.mapFocus.collectAsStateWithLifecycle()
-    LaunchedEffect(focus) { if (focus != null) vm.showAtLeast(container.mapPeriod.value) }
     LaunchedEffect(state.streaks) {
         container.shownStreaks.value = state.streaks
     }
