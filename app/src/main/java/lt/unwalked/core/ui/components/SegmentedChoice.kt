@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,6 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -41,7 +43,7 @@ fun <T> SegmentedChoice(
 }
 
 @Composable
-fun SoftChoice(text: String, chosen: Boolean, role: Role, icon: ImageVector?, modifier: Modifier = Modifier, onClick: () -> Unit) {
+fun SoftChoice(text: String, chosen: Boolean, role: Role, icon: ImageVector?, modifier: Modifier = Modifier, iconTint: Color = LocalContentColor.current, onClick: () -> Unit) {
     val fill by animateColorAsState(if (chosen) Palette.Accent.copy(alpha = 0.24f) else Palette.Outline.copy(alpha = 0.16f), tween(Motion.MEDIUM), label = "choice")
     Row(
         modifier
@@ -53,7 +55,7 @@ fun SoftChoice(text: String, chosen: Boolean, role: Role, icon: ImageVector?, mo
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        icon?.let { Icon(it, contentDescription = null, modifier = Modifier.size(20.dp)) }
+        icon?.let { Icon(it, contentDescription = null, tint = iconTint, modifier = Modifier.size(20.dp)) }
         Text(text, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
     }
 }

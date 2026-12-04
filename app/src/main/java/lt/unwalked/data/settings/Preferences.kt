@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import lt.unwalked.domain.recommendation.Interest
 import lt.unwalked.domain.stats.Period
+import lt.unwalked.domain.validation.WalkLength
 
 enum class Retention(val label: String, val days: Long?) {
     Forever("Forever", null),
@@ -35,6 +36,8 @@ class Preferences(context: Context, suffix: String = "") {
     val period: StateFlow<Period> = mutablePeriod.asStateFlow()
     val interestsAsked: Boolean get() = prefs.getBoolean(INTERESTS_ASKED, false)
 
+    val usualWalkKm: Double get() = prefs.getFloat(USUAL_WALK, WalkLength.DEFAULT_KM.toFloat()).toDouble()
+
     fun setStudyConsent(value: Boolean) = save(STUDY, value) { mutableStudyConsent.value = it }
     fun setRecording(value: Boolean) = save(RECORDING, value) { mutableRecording.value = it }
     fun setFoundSomethingNew(value: Boolean) = save(FOUND_NEW, value) { mutableFoundSomethingNew.value = it }
@@ -47,6 +50,10 @@ class Preferences(context: Context, suffix: String = "") {
     fun setPeriod(value: Period) {
         prefs.edit().putString(PERIOD, value.name).apply()
         mutablePeriod.value = value
+    }
+
+    fun setUsualWalkKm(value: Double) {
+        prefs.edit().putFloat(USUAL_WALK, value.toFloat()).apply()
     }
 
     fun skipInterests() {
@@ -86,6 +93,7 @@ class Preferences(context: Context, suffix: String = "") {
         const val SNOOZE = "reminder_snoozed_until"
         const val FOUND_NEW = "found_something_new"
         const val INTERESTS = "interests"
+        const val USUAL_WALK = "usual_walk_km"
         const val INTERESTS_ASKED = "interests_asked"
         const val PERIOD = "period"
     }

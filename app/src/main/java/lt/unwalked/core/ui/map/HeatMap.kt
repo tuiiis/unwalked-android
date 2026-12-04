@@ -50,6 +50,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import lt.unwalked.core.ui.components.colorOf
 import lt.unwalked.core.ui.components.icon
 import lt.unwalked.core.ui.theme.BLUR_SUPPORTED
 import lt.unwalked.core.ui.theme.LocalPalette
@@ -171,9 +172,9 @@ fun HeatMap(
                 ready.addSource(GeoJsonSource(PLACES))
                 ready.addSource(GeoJsonSource(CHOSEN))
                 ready.addPins(palette, pinIcons, density)
-                placeDots(PLACES, palette.pin, PLACE_DOT_RADIUS, PLACE_GLOW_OPACITY).forEach(ready::addLayer)
+                placeDots(PLACES, kindColor(palette), PLACE_DOT_RADIUS, PLACE_GLOW_OPACITY).forEach(ready::addLayer)
                 ready.addLayer(placePins(PLACES, PLACES))
-                placeDots(CHOSEN, palette.route, CHOSEN_DOT_RADIUS, CHOSEN_GLOW_OPACITY).forEach(ready::addLayer)
+                placeDots(CHOSEN, kindColor(palette), CHOSEN_DOT_RADIUS, CHOSEN_GLOW_OPACITY).forEach(ready::addLayer)
                 ready.addLayer(placePins(CHOSEN, CHOSEN))
                 loaded.addOnMapClickListener { tapped ->
                     val screen = loaded.projection.toScreenLocation(tapped)
@@ -480,19 +481,25 @@ private fun placePins(id: String, source: String): SymbolLayer {
     )
 }
 
-private fun placeDots(source: String, color: Color, radius: Float, glow: Float): List<CircleLayer> {
+private fun kindColor(palette: PaletteColors): Expression = Expression.match(
+    Expression.get(KIND),
+    Expression.color(palette.otherPlace.toArgb()),
+    *PinGroups.map { Expression.stop(it.name, Expression.color(palette.colorOf(it).toArgb())) }.toTypedArray(),
+)
+
+private fun placeDots(source: String, color: Expression, radius: Float, glow: Float): List<CircleLayer> {
     val fade = { from: Float, opacity: Float -> byZoom(CITY_DOT_ZOOM to from, DOTS_UNTIL_ZOOM to opacity, PINS_FROM_ZOOM to 0f) }
     val size = { scale: Float -> byZoom(CITY_DOT_ZOOM to radius * scale * CITY_DOT_SHARE, DOTS_UNTIL_ZOOM to radius * scale) }
     return listOf(
         CircleLayer("$source-glow", source).withProperties(
             PropertyFactory.circleRadius(size(GLOW_SCALE)),
-            PropertyFactory.circleColor(color.toArgb()),
+            PropertyFactory.circleColor(color),
             PropertyFactory.circleBlur(1f),
             PropertyFactory.circleOpacity(fade(glow / 3, glow)),
         ),
         CircleLayer("$source-dot", source).withProperties(
             PropertyFactory.circleRadius(size(1f)),
-            PropertyFactory.circleColor(color.toArgb()),
+            PropertyFactory.circleColor(color),
             PropertyFactory.circleOpacity(fade(1f, 1f)),
         ),
     )

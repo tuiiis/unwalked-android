@@ -11,7 +11,7 @@ import lt.unwalked.domain.route.RouteShape
 import lt.unwalked.domain.validation.WalkLength
 
 data class WalkFormState(
-    val kilometres: Double = 3.5,
+    val kilometres: Double = WalkLength.DEFAULT_KM,
     val shape: RouteShape = RouteShape.Loop,
     val preference: RoutePreference = RoutePreference.NewCells,
 ) {
@@ -20,8 +20,8 @@ data class WalkFormState(
 
 data class RouteRequest(val kilometres: Double, val shape: RouteShape, val preference: RoutePreference, val destination: LatLon? = null)
 
-class WalkViewModel : ViewModel() {
-    private val mutableState = MutableStateFlow(WalkFormState())
+class WalkViewModel(kilometres: Double = WalkLength.DEFAULT_KM) : ViewModel() {
+    private val mutableState = MutableStateFlow(WalkFormState(kilometres))
     val state: StateFlow<WalkFormState> = mutableState.asStateFlow()
 
     fun onLength(kilometres: Double) = mutableState.update { it.copy(kilometres = WalkLength.snap(kilometres)) }

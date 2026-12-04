@@ -22,6 +22,8 @@ import kotlinx.serialization.Serializable
 
 @Serializable data object Privacy
 
+@Serializable data object Intro
+
 @Serializable data object Interests
 
 @Serializable data object HelpStudy

@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import lt.unwalked.core.ui.components.colorOf
 import lt.unwalked.core.ui.theme.PaletteColors
 import lt.unwalked.domain.recommendation.CategoryGroup
 import org.maplibre.android.maps.Style
@@ -27,18 +28,21 @@ fun pinImage(group: CategoryGroup, selected: Boolean): String = "pin-${group.nam
 fun Style.addPins(palette: PaletteColors, icons: Map<CategoryGroup, Painter>, density: Density) {
     PinGroups.forEach { group ->
         val icon = icons.getValue(group)
-        addImage(pinImage(group, false), pin(icon, palette.pin, palette.onPin, palette.background, 1f, density))
-        addImage(pinImage(group, true), pin(icon, palette.route, palette.background, palette.background, SELECTED_SCALE, density))
+        val fill = palette.colorOf(group)
+        addImage(pinImage(group, false), pin(icon, fill, palette.onPin, palette.background, 1f, false, density))
+        addImage(pinImage(group, true), pin(icon, fill, palette.onPin, palette.background, SELECTED_SCALE, true, density))
     }
 }
 
-private fun pin(icon: Painter, fill: Color, iconColor: Color, edge: Color, scale: Float, density: Density): android.graphics.Bitmap {
-    val width = with(density) { (PIN_WIDTH_DP * scale).dp.toPx() }
-    val height = with(density) { (PIN_HEIGHT_DP * scale).dp.toPx() }
+private fun pin(icon: Painter, fill: Color, iconColor: Color, edge: Color, scale: Float, ringed: Boolean, density: Density): android.graphics.Bitmap {
+    val pinWidth = with(density) { (PIN_WIDTH_DP * scale).dp.toPx() }
+    val margin = if (ringed) with(density) { (RING_GAP_DP + RING_DP).dp.toPx() } else 0f
+    val width = pinWidth + margin * 2
+    val height = with(density) { (PIN_HEIGHT_DP * scale).dp.toPx() } + margin
     val edgeWidth = with(density) { EDGE_DP.dp.toPx() }
     val bitmap = ImageBitmap(width.toInt(), height.toInt())
-    val radius = width / 2 - edgeWidth
-    val centre = Offset(width / 2, radius + edgeWidth)
+    val radius = pinWidth / 2 - edgeWidth
+    val centre = Offset(width / 2, margin + radius + edgeWidth)
     val shape = Path().apply {
         moveTo(centre.x, height - edgeWidth)
         lineTo(centre.x - radius * 0.6f, centre.y + radius * 0.8f)
@@ -46,6 +50,10 @@ private fun pin(icon: Painter, fill: Color, iconColor: Color, edge: Color, scale
         close()
     }
     CanvasDrawScope().draw(density, LayoutDirection.Ltr, Canvas(bitmap), Size(width, height)) {
+        if (ringed) {
+            val ring = with(density) { RING_DP.dp.toPx() }
+            drawCircle(fill.copy(alpha = RING_ALPHA), radius + edgeWidth + margin - ring / 2, centre, style = Stroke(ring))
+        }
         drawPath(shape, edge, style = Stroke(edgeWidth * 2))
         drawPath(shape, fill)
         val iconSize = radius * ICON_SHARE
@@ -61,3 +69,6 @@ private const val PIN_HEIGHT_DP = 34f
 private const val EDGE_DP = 1.5f
 private const val ICON_SHARE = 1.15f
 private const val SELECTED_SCALE = 1.3f
+private const val RING_DP = 2.5f
+private const val RING_GAP_DP = 3f
+private const val RING_ALPHA = 0.6f

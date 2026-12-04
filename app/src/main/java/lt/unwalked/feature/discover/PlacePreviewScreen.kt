@@ -11,41 +11,33 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
-import coil3.request.crossfade
 import lt.unwalked.core.ui.components.LocalBottomBar
+import lt.unwalked.core.ui.components.PlaceThumbnail
 import lt.unwalked.core.ui.components.PrimaryButton
 import lt.unwalked.core.ui.theme.Palette
 import lt.unwalked.core.ui.theme.SoftIcons
 import lt.unwalked.core.ui.theme.glass
 import lt.unwalked.core.ui.theme.glassBackdrop
+import lt.unwalked.domain.recommendation.CategoryGroup
 import lt.unwalked.domain.recommendation.CategoryNames
 
 @Composable
 fun PlacePreviewScreen(
+    id: Long,
     name: String,
     category: String,
     reason: String,
@@ -80,21 +72,7 @@ fun PlacePreviewScreen(
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(72.dp).background(Brush.linearGradient(listOf(Palette.AccentDeep, Palette.PanelHigh)), MaterialTheme.shapes.small),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(SoftIcons.Place, contentDescription = null, tint = Palette.Accent)
-                    val url by produceState<String?>(null) { value = photo() }
-                    url?.let {
-                        AsyncImage(
-                            model = ImageRequest.Builder(LocalContext.current).data(it).crossfade(true).build(),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.matchParentSize().clip(MaterialTheme.shapes.small),
-                        )
-                    }
-                }
+                PlaceThumbnail(id, CategoryGroup.of(category), photo, size = 72.dp)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.semantics { heading() })
                     Text("${CategoryNames.pretty(category)} · $reason", style = MaterialTheme.typography.bodyMedium, color = Palette.Muted, maxLines = 2)

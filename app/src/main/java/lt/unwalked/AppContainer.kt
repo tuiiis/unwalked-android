@@ -34,6 +34,7 @@ import lt.unwalked.data.route.ActiveWalkStore
 import lt.unwalked.data.route.RemoteRouteRepository
 import lt.unwalked.data.route.RouteRepository
 import lt.unwalked.data.settings.Preferences
+import lt.unwalked.data.settings.ThemeMode
 import lt.unwalked.data.settings.ThemePreference
 import lt.unwalked.data.streets.CachedTileSource
 import lt.unwalked.data.streets.WalkedStreets
@@ -64,6 +65,8 @@ class AppContainer(context: Context) {
     private val accounts by lazy { Accounts(appContext.getSharedPreferences("accounts", Context.MODE_PRIVATE)) }
     private val opened = mutableMapOf<String, Account>()
     val account: Account get() = synchronized(opened) { opened.getOrPut(accounts.suffix) { Account(accounts.suffix) } }
+
+    fun useDark(dark: Boolean) = theme.setTheme(if (dark) ThemeMode.Dark else ThemeMode.Light)
 
     fun openLastAccount() {
         if (!accounts.known) tokens.read()?.let { accounts.switchTo(it.email) }

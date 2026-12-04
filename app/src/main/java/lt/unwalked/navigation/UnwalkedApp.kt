@@ -40,8 +40,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -100,6 +103,8 @@ import lt.unwalked.feature.discover.DiscoverContent
 import lt.unwalked.feature.discover.DiscoverViewModel
 import lt.unwalked.feature.discover.PlacePreviewScreen
 import lt.unwalked.feature.interests.InterestsScreen
+import lt.unwalked.feature.intro.IntroActions
+import lt.unwalked.feature.intro.IntroScreen
 import lt.unwalked.feature.map.MapActions
 import lt.unwalked.feature.map.MapScreen
 import lt.unwalked.feature.map.MapViewModel
@@ -180,10 +185,10 @@ private fun MainFlow(container: AppContainer) {
     val entry by nav.currentBackStackEntryAsState()
     val destination = entry?.destination
     val calculator = remember { StatsCalculator(childrenPerArea = 343, gazetteer = { container.gazetteer }, nearby = Cells::nearby) }
-    val start = remember { if (container.preferences.interestsAsked) MapHome else Interests }
+    val start = remember { if (container.preferences.interestsAsked) MapHome else Intro }
     val discover = rememberDiscover(container)
 
-    val showTabs = destination?.hasRoute(Interests::class) != true
+    val showTabs = destination != null && !destination.hasRoute(Interests::class) && !destination.hasRoute(Intro::class)
     val landscape = isLandscape()
     val isSelected = { tab: Tab ->
         destination?.hasRoute(tab.type) == true ||
@@ -241,6 +246,7 @@ private fun MainFlow(container: AppContainer) {
                         popExitTransition = Motion.popExit,
                     ) {
                         composable<MapHome> { MapRoute(container, nav, calculator, discover) }
+                        composable<Intro> { IntroRoute(container, nav) }
                         composable<Interests> {
                             val interests by container.preferences.interests.collectAsStateWithLifecycle()
                             val done = {
@@ -283,7 +289,7 @@ private fun MainFlow(container: AppContainer) {
                             )
                         }
                         composable<Walk> {
-                            val vm = rememberViewModel { WalkViewModel() }
+                            val vm = rememberViewModel { WalkViewModel(container.preferences.usualWalkKm) }
                             val state by vm.state.collectAsStateWithLifecycle()
                             WalkScreen(
                                 state,
@@ -343,6 +349,7 @@ private fun MainFlow(container: AppContainer) {
                             val cells by container.history.cells.collectAsStateWithLifecycle(emptyList())
                             val streaks by container.shownStreaks.collectAsStateWithLifecycle()
                             PlacePreviewScreen(
+                                id = args.id,
                                 name = args.name,
                                 category = args.category,
                                 reason = args.reason,
@@ -419,6 +426,40 @@ private fun MainFlow(container: AppContainer) {
             }
         }
     }
+}
+
+@Composable
+private fun IntroRoute(container: AppContainer, nav: NavHostController) {
+    val context = LocalContext.current
+    var answered by rememberSaveable { mutableStateOf(false) }
+    var hasLocation by remember { mutableStateOf(Permissions.hasLocation(context)) }
+    val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        hasLocation = Permissions.hasLocation(context)
+        answered = true
+    }
+    val open = {
+        nav.navigate(MapHome) {
+            popUpTo<Intro> { inclusive = true }
+            launchSingleTop = true
+        }
+    }
+    IntroScreen(
+        hasLocation,
+        IntroActions(
+            onAllowLocation = { permissions.launch(Permissions.foreground) },
+            onDone = { interests, kilometres ->
+                container.preferences.setInterests(interests)
+                container.preferences.setUsualWalkKm(kilometres)
+                open()
+            },
+            onSkip = {
+                container.preferences.skipInterests()
+                open()
+            },
+            onTheme = container::useDark,
+        ),
+        answered,
+    )
 }
 
 @Composable

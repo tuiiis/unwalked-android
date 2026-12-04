@@ -7,6 +7,7 @@ object WalkLength {
     const val WALKING_KMH = 4.8
     const val MIN_KM = 1.0
     const val MAX_KM = 10.0
+    const val DEFAULT_KM = 3.5
     const val STEP_KM = 0.5
     const val STEPS = ((MAX_KM - MIN_KM) / STEP_KM).toInt() - 1
     private const val MINUTE_STEP = 5

@@ -2,6 +2,8 @@ package lt.unwalked.core.ui.theme
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import kotlin.math.pow
+import kotlin.math.sqrt
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -42,12 +44,33 @@ class PaletteContrastTest {
                 Triple("route on $surface", p.route, back),
                 Triple("nature on $surface", p.nature, back),
                 Triple("culture on $surface", p.culture, back),
+                Triple("food on $surface", p.food, back),
+                Triple("shops on $surface", p.shops, back),
+                Triple("otherPlace on $surface", p.otherPlace, back),
             )
         } + listOf(
             Triple("selected chip against unselected", p.accent, p.panelHigh),
             Triple("selected chip on background", p.accent, p.background),
             Triple("pin on background", p.pin, p.background),
             Triple("icon on pin", p.onPin, p.pin),
-        )
+        ) + listOf("nature" to p.nature, "culture" to p.culture, "food" to p.food, "shops" to p.shops, "otherPlace" to p.otherPlace).map { (kind, fill) ->
+            Triple("icon on $kind pin", p.onPin, fill)
+        }
+    }
+
+    @Test
+    fun placeKindsDoNotLookLikeTheRoute() {
+        val failures = themes.flatMap { (theme, p) ->
+            listOf("nature" to p.nature, "culture" to p.culture, "food" to p.food, "shops" to p.shops, "otherPlace" to p.otherPlace)
+                .filter { (_, fill) -> distance(fill, p.route) < MIN_DISTANCE }
+                .map { (kind, _) -> "$theme $kind" }
+        }
+        assertTrue("Too close to the route: $failures", failures.isEmpty())
+    }
+
+    private fun distance(a: Color, b: Color) = sqrt((a.red - b.red).pow(2) + (a.green - b.green).pow(2) + (a.blue - b.blue).pow(2))
+
+    private companion object {
+        const val MIN_DISTANCE = 70f / 255f
     }
 }

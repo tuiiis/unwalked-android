@@ -13,7 +13,8 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -22,19 +23,22 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import lt.unwalked.core.ui.theme.LocalPalette
 import lt.unwalked.core.ui.theme.Palette
+import lt.unwalked.core.ui.theme.PaletteColors
 import lt.unwalked.core.ui.theme.SoftIcons
 import lt.unwalked.domain.recommendation.CategoryGroup
 
 @Composable
 fun PlaceThumbnail(id: Long, group: CategoryGroup, photo: suspend () -> String?, size: Dp = 64.dp) {
+    val color = LocalPalette.current.colorOf(group)
     Box(
         Modifier
             .size(size)
-            .background(Brush.linearGradient(listOf(Palette.AccentDeep, Palette.PanelHigh)), MaterialTheme.shapes.small),
+            .background(color.copy(alpha = 0.18f).compositeOver(Palette.Panel), MaterialTheme.shapes.small),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(group.icon(), contentDescription = null, tint = Palette.Accent, modifier = Modifier.size(size * 0.44f))
+        Icon(group.icon(), contentDescription = null, tint = color, modifier = Modifier.size(size * 0.44f))
         val url by produceState<String?>(null, id) { value = photo() }
         url?.let {
             AsyncImage(
@@ -53,4 +57,12 @@ fun CategoryGroup.icon(): ImageVector = when (this) {
     CategoryGroup.Culture -> SoftIcons.Culture
     CategoryGroup.Shops -> SoftIcons.Shops
     else -> SoftIcons.Place
+}
+
+fun PaletteColors.colorOf(group: CategoryGroup): Color = when (group) {
+    CategoryGroup.Food -> food
+    CategoryGroup.Nature -> nature
+    CategoryGroup.Culture -> culture
+    CategoryGroup.Shops -> shops
+    else -> otherPlace
 }

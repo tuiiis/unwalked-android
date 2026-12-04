@@ -67,7 +67,9 @@ import lt.unwalked.core.ui.components.MessageState
 import lt.unwalked.core.ui.components.PlaceThumbnail
 import lt.unwalked.core.ui.components.SkeletonBlock
 import lt.unwalked.core.ui.components.SoftChoice
+import lt.unwalked.core.ui.components.colorOf
 import lt.unwalked.core.ui.components.icon
+import lt.unwalked.core.ui.theme.LocalPalette
 import lt.unwalked.core.ui.theme.Palette
 import lt.unwalked.core.ui.theme.SoftIcons
 import lt.unwalked.domain.recommendation.CategoryGroup
@@ -275,7 +277,7 @@ fun PlaceFilters(state: DiscoverUiState, onGroup: (CategoryGroup) -> Unit, onOrd
             MenuSection("Only these types")
             (CategoryGroup.entries - setOf(CategoryGroup.All, CategoryGroup.Other)).chunked(2).forEach { pair ->
                 Row(Modifier.width(MENU_WIDTH).padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    pair.forEach { choice -> SoftChoice(choice.label, choice in groups, Role.Checkbox, choice.icon(), Modifier.weight(1f)) { onGroup(choice) } }
+                    pair.forEach { choice -> SoftChoice(choice.label, choice in groups, Role.Checkbox, choice.icon(), Modifier.weight(1f), LocalPalette.current.colorOf(choice)) { onGroup(choice) } }
                 }
             }
             Spacer(Modifier.height(8.dp))

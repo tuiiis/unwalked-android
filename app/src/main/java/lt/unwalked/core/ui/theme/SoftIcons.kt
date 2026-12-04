@@ -26,6 +26,8 @@ object SoftIcons {
     val Share = icon("share", "M12 4a8 8 0 1 0 0 16a8 8 0 0 0 0-16zM12 12V4M12 12l5.600 5.600")
     val Loop = icon("loop", "M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9M19.5 4v5h-5")
     val Record = icon("record", "M12 4a8 8 0 1 0 0 16a8 8 0 0 0 0-16zM12 9a3 3 0 1 0 0 6a3 3 0 0 0 0-6z")
+    val Sun = icon("sun", "M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8zM12 2.500v2M12 19.500v2M2.500 12h2M19.500 12h2M5.300 5.300l1.400 1.400M17.300 17.300l1.400 1.400M18.700 5.300l-1.400 1.400M6.700 17.300l-1.400 1.400")
+    val Moon = icon("moon", "M20 14.500a8 8 0 0 1-10.500-10.500a8 8 0 1 0 10.500 10.500z")
     val Close = icon("close", "M6 6l12 12M18 6l-12 12")
     val Back = icon("back", "M19 12H5M11 18l-6-6l6-6", mirrored = true)
     val Up = icon("up", "M6 15l6-6l6 6")
