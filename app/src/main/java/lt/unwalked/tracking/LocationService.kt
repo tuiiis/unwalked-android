@@ -44,9 +44,10 @@ class LocationService : LifecycleService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
-        if (intent?.action == ACTION_STOP || intent?.action == ACTION_DISCARD) {
+        if (intent?.action == ACTION_TURN_OFF) account.preferences.setRecording(false)
+        if (intent?.action == ACTION_STOP || intent?.action == ACTION_DISCARD || intent?.action == ACTION_TURN_OFF) {
             client.removeLocationUpdates(callback)
-            if (intent.action == ACTION_STOP) lifecycleScope.launchCatching(container.errors) { pipeline.finish() }
+            if (intent.action != ACTION_DISCARD) lifecycleScope.launchCatching(container.errors) { pipeline.finish() }
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf()
             return START_NOT_STICKY
@@ -90,6 +91,7 @@ class LocationService : LifecycleService() {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, getString(R.string.channel_recording), NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val turnOff = PendingIntent.getService(this, 0, Intent(this, LocationService::class.java).setAction(ACTION_TURN_OFF), PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_walk)
             .setContentTitle(getString(R.string.recording_title))
@@ -97,12 +99,14 @@ class LocationService : LifecycleService() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(open)
+            .addAction(0, getString(R.string.recording_stop), turnOff)
             .build()
     }
 
     companion object {
         private const val ACTION_STOP = "stop"
         private const val ACTION_DISCARD = "discard"
+        private const val ACTION_TURN_OFF = "turn_off"
         private const val CHANNEL_ID = "recording"
         private const val NOTIFICATION_ID = 1
         private const val INTERVAL_MILLIS = 15_000L

@@ -30,6 +30,8 @@ import lt.unwalked.data.route.RouteRepository
 import lt.unwalked.data.settings.Preferences
 import lt.unwalked.domain.route.LatLon
 import lt.unwalked.domain.route.OffRoute
+import lt.unwalked.domain.route.WalkLeg
+import lt.unwalked.domain.route.WalkLegs
 import lt.unwalked.domain.route.WalkRoute
 import lt.unwalked.domain.stats.CellVisit
 import lt.unwalked.domain.stats.Period
@@ -52,6 +54,7 @@ data class MapUiState(
     val hasHistory: Boolean = false,
     val recording: RecordingStatus = RecordingStatus.Off,
     val walk: WalkRoute? = null,
+    val leg: WalkLeg? = null,
     val showFindNew: Boolean = true,
     val cities: List<LatLon> = emptyList(),
 )
@@ -103,7 +106,9 @@ class MapViewModel(
         )
     }
 
-    val state: StateFlow<MapUiState> = combine(base, streaks.onStart { emit(emptyList<Streak>() to emptyList()) }) { ui, (lines, cities) -> ui.copy(streaks = lines, cities = cities) }
+    val state: StateFlow<MapUiState> = combine(base, streaks.onStart { emit(emptyList<Streak>() to emptyList()) }) { ui, (lines, cities) ->
+        ui.copy(streaks = lines, cities = cities, leg = ui.walk?.takeIf { it.path.size > 1 }?.let(WalkLegs::current))
+    }
         .catch {
             errors.log(AppError.Unexpected(it.message ?: it.javaClass.simpleName))
             emit(MapUiState(loading = false))
@@ -116,6 +121,7 @@ class MapViewModel(
     init {
         viewModelScope.launchCatching(errors) {
             history.latestLiveFix.filterNotNull().distinctUntilChanged().collect { fix ->
+                if (fix.accuracy <= OffRoute.MAX_ACCURACY_METRES && now() - fix.time < FRESH_MILLIS) onPosition(LatLon(fix.lat, fix.lon))
                 val walk = activeWalk.value ?: return@collect
                 if (rerouting || !offRoute.update(fix, walk.path)) return@collect
                 reroute(walk, LatLon(fix.lat, fix.lon))
@@ -126,7 +132,7 @@ class MapViewModel(
     private suspend fun reroute(walk: WalkRoute, from: LatLon) {
         rerouting = true
         try {
-            when (val routed = routes.walking(OffRoute.rejoin(from, walk.path))) {
+            when (val routed = routes.walking(OffRoute.rejoin(from, walk.path, WalkLegs.legSize(walk)))) {
                 is Outcome.Success -> {
                     if (activeWalk.value != walk) return
                     val metres = routed.value.metres
@@ -140,6 +146,18 @@ class MapViewModel(
         } finally {
             rerouting = false
         }
+    }
+
+    fun onPosition(here: LatLon) {
+        val walk = activeWalk.value?.takeIf { it.path.size > 1 } ?: return
+        val advanced = WalkLegs.advance(walk, here)
+        if (advanced === walk) return
+        activeWalk.value = advanced
+        if (advanced.reached > walk.reached) errors.info("You reached ${walk.stops[walk.reached].name}")
+    }
+
+    fun skipStop() {
+        activeWalk.value = activeWalk.value?.let(WalkLegs::next)
     }
 
     fun walkFreely() {
@@ -180,5 +198,9 @@ class MapViewModel(
             detail = "$title · ${shown.size} streets · $newThisMonth new this month",
             explored = explored,
         )
+    }
+
+    private companion object {
+        const val FRESH_MILLIS = 60_000L
     }
 }

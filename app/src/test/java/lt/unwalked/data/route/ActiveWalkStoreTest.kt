@@ -17,7 +17,7 @@ class ActiveWalkStoreTest {
 
     private val file by lazy { File(folder.root, "walk.json") }
     private var time = 1_000L
-    private val walk = WalkRoute(listOf(LatLon(54.68, 25.27), LatLon(54.69, 25.28)), 3_300.0, 41, RouteShape.Loop, 11, 1, 15, listOf(PlaceCandidate(7, "Park", "park", 54.685, 25.275, 42)))
+    private val walk = WalkRoute(listOf(LatLon(54.68, 25.27), LatLon(54.69, 25.28)), 3_300.0, 41, RouteShape.Loop, 11, 1, 15, listOf(PlaceCandidate(7, "Park", "park", 54.685, 25.275, 42)), listOf(PlaceCandidate(7, "Park", "park", 54.685, 25.275, 42)), 1)
 
     private fun store() = ActiveWalkStore(file) { time }
 

@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import lt.unwalked.core.ui.components.PrimaryButton
 import lt.unwalked.core.ui.components.SelectableChip
+import lt.unwalked.core.ui.components.ThemeButton
 import lt.unwalked.core.ui.components.readableWidth
 import lt.unwalked.core.ui.theme.Palette
 import lt.unwalked.core.ui.theme.glassBackdrop
@@ -35,7 +36,7 @@ import lt.unwalked.domain.recommendation.Interest
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun InterestsScreen(initial: Set<Interest>, onSave: (Set<Interest>) -> Unit, onSkip: () -> Unit) {
+fun InterestsScreen(initial: Set<Interest>, onSave: (Set<Interest>) -> Unit, onSkip: () -> Unit, onTheme: (Boolean) -> Unit = {}) {
     var chosen by rememberSaveable { mutableStateOf(initial.map { it.name }.toSet()) }
     Column(
         Modifier
@@ -48,6 +49,7 @@ fun InterestsScreen(initial: Set<Interest>, onSave: (Set<Interest>) -> Unit, onS
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        ThemeButton(onTheme)
         Text("What do you like to find?", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
         Text(
             "Pick what you like. Your place filter starts with these, and they come first in recommendations. You can change this later in Data and privacy.",

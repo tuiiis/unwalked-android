@@ -48,6 +48,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import lt.unwalked.core.ui.components.PrimaryButton
+import lt.unwalked.core.ui.components.ThemeButton
 import lt.unwalked.core.ui.components.readableWidth
 import lt.unwalked.core.ui.motion.Motion
 import lt.unwalked.core.ui.theme.Palette
@@ -63,6 +64,7 @@ fun AuthScreen(
     onSubmit: () -> Unit,
     onSwitchMode: () -> Unit,
     onPrivacyPolicy: () -> Unit = {},
+    onTheme: (Boolean) -> Unit = {},
 ) {
     val focus = LocalFocusManager.current
     val register = state.mode == AuthMode.Register
@@ -77,7 +79,7 @@ fun AuthScreen(
             .padding(horizontal = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Spacer(Modifier.height(48.dp))
+        ThemeButton(onTheme)
         Icon(SoftIcons.Walk, contentDescription = null, tint = Palette.Accent, modifier = Modifier.size(40.dp))
         Text(if (register) "Create an account" else "Welcome to Unwalked", style = MaterialTheme.typography.headlineSmall)
         Text(

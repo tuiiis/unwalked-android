@@ -48,8 +48,8 @@ class OffRoute(
             }
         }
 
-        fun rejoin(from: LatLon, path: List<LatLon>): List<LatLon> {
-            val nearest = path.indices.minBy { GeoMath.distanceMeters(from.lat, from.lon, path[it].lat, path[it].lon) }
+        fun rejoin(from: LatLon, path: List<LatLon>, within: Int = path.size): List<LatLon> {
+            val nearest = path.indices.take(within).minBy { GeoMath.distanceMeters(from.lat, from.lon, path[it].lat, path[it].lon) }
             val rest = path.drop(nearest + 1)
             if (rest.isEmpty()) return listOf(from, path.last())
             val step = maxOf(1, rest.size / MAX_WAYPOINTS)

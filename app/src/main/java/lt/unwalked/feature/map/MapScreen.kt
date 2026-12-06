@@ -73,6 +73,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import lt.unwalked.core.ui.components.FloatingSheet
 import lt.unwalked.core.ui.components.LocalBottomBar
@@ -89,7 +90,12 @@ import lt.unwalked.core.ui.theme.SoftIcons
 import lt.unwalked.core.ui.theme.glass
 import lt.unwalked.core.ui.theme.glassBackdrop
 import lt.unwalked.core.ui.theme.softCard
+import lt.unwalked.domain.recommendation.CategoryNames
+import lt.unwalked.domain.route.RouteShape
+import lt.unwalked.domain.route.WalkLeg
+import lt.unwalked.domain.route.WalkLegs
 import lt.unwalked.domain.stats.Period
+import lt.unwalked.domain.validation.WalkLength
 import lt.unwalked.feature.discover.DiscoverActions
 import lt.unwalked.feature.discover.DiscoverUiState
 import lt.unwalked.feature.discover.PlaceFilters
@@ -107,6 +113,7 @@ data class MapActions(
     val onFixRecording: (Boolean) -> Unit = {},
     val onLater: () -> Unit = {},
     val onEndWalk: () -> Unit = {},
+    val onSkipStop: () -> Unit = {},
 )
 
 fun Period.label(): String = when (this) {
@@ -362,7 +369,7 @@ private fun BottomCard(state: MapUiState, actions: MapActions, modifier: Modifie
         modifier
             .fillMaxWidth()
             .animateContentSize(tween(Motion.MEDIUM))
-            .padding(vertical = 14.dp),
+            .padding(vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         val walk = state.walk
@@ -376,13 +383,13 @@ private fun BottomCard(state: MapUiState, actions: MapActions, modifier: Modifie
             }
 
             walk != null -> {
-                Text("Walking", style = MaterialTheme.typography.labelMedium, color = Palette.Warning)
-                if (walk.path.isNotEmpty()) {
-                    Text(walk.title, style = MaterialTheme.typography.titleMedium)
-                    Text("${walk.newCells} new streets on the way · ${walk.unknownPercent}% unwalked", style = MaterialTheme.typography.bodyMedium, color = Palette.Muted)
-                }
+                val leg = state.leg
+                if (leg == null) Text("Walking", style = MaterialTheme.typography.labelMedium, color = Palette.Warning) else LegSummary(leg, walk.shape)
                 Spacer(Modifier.height(6.dp))
-                SecondaryButton("End walk", actions.onEndWalk, Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (leg?.place != null) SecondaryButton("Skip stop", actions.onSkipStop, Modifier.weight(1f).testTag("skipStop"))
+                    SecondaryButton("End walk", actions.onEndWalk, Modifier.weight(1f))
+                }
             }
 
             summary == null -> {
@@ -404,12 +411,9 @@ private fun BottomCard(state: MapUiState, actions: MapActions, modifier: Modifie
 
             else -> {
                 AnimatedContent(summary, transitionSpec = { Motion.crossfade() }, label = "summary") { shown ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         ExploredRing(shown.explored)
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(shown.headline, style = MaterialTheme.typography.titleMedium)
-                            Text(shown.detail, style = MaterialTheme.typography.bodyMedium, color = Palette.Muted)
-                        }
+                        Text(shown.headline, style = MaterialTheme.typography.titleMedium)
                     }
                 }
                 Spacer(Modifier.height(6.dp))
@@ -425,18 +429,41 @@ private fun BottomCard(state: MapUiState, actions: MapActions, modifier: Modifie
 }
 
 @Composable
+private fun LegSummary(leg: WalkLeg, shape: RouteShape) {
+    val place = leg.place
+    val label = when {
+        place != null -> "Stop ${leg.number} of ${leg.total}"
+        leg.metres < WalkLegs.ARRIVED_METRES -> "Walk finished"
+        leg.total > 0 -> "Last stretch"
+        else -> "Walking"
+    }
+    val title = when {
+        place != null -> place.name
+        leg.metres < WalkLegs.ARRIVED_METRES -> if (shape == RouteShape.Loop) "You are back at the start" else "You reached the end"
+        shape == RouteShape.Loop -> "Back to the start"
+        else -> "To the end of the walk"
+    }
+    val distance = if (leg.metres < 1000) "${(leg.metres / 10).roundToInt() * 10} m" else "%.1f km".format(java.util.Locale.US, leg.metres / 1000)
+    val time = "about ${maxOf(1, WalkLength.minutesForMetres(leg.metres))} min"
+    Text(label, style = MaterialTheme.typography.labelMedium, color = Palette.Warning)
+    Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("legTitle").semantics { liveRegion = LiveRegionMode.Polite })
+    if (place == null && leg.metres < WalkLegs.ARRIVED_METRES) return
+    Text(listOfNotNull(place?.let { CategoryNames.pretty(it.category) }, distance, time).joinToString(" · "), style = MaterialTheme.typography.bodyMedium, color = Palette.Muted)
+}
+
+@Composable
 private fun ExploredRing(percent: Int) {
     val track = Palette.Outline.copy(alpha = 0.3f)
     val fill = Brush.linearGradient(Palette.Heat)
-    Box(Modifier.size(64.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+    Box(Modifier.size(48.dp).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
-            val stroke = Stroke(5.dp.toPx(), cap = StrokeCap.Round)
+            val stroke = Stroke(4.dp.toPx(), cap = StrokeCap.Round)
             val inset = stroke.width / 2
             val box = Size(size.width - stroke.width, size.height - stroke.width)
             drawCircle(track, box.width / 2, style = stroke)
             drawArc(fill, -90f, 360f * percent.coerceIn(0, 100) / 100, false, Offset(inset, inset), box, style = stroke)
         }
-        Text("$percent%", style = MaterialTheme.typography.titleSmall)
+        Text("$percent%", style = MaterialTheme.typography.labelMedium)
     }
 }
 

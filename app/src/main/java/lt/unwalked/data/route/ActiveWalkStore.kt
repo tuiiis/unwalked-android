@@ -34,6 +34,8 @@ class ActiveWalkStore(private val file: File, private val now: () -> Long = Syst
         val newPlaces: Int,
         val unknownPercent: Int,
         val places: List<StoredPlace>,
+        val stops: List<StoredPlace> = emptyList(),
+        val reached: Int = 0,
     ) {
         fun toRoute() = WalkRoute(
             path.map { LatLon(it.lat, it.lon) },
@@ -43,7 +45,9 @@ class ActiveWalkStore(private val file: File, private val now: () -> Long = Syst
             newCells,
             newPlaces,
             unknownPercent,
-            places.map { PlaceCandidate(it.id, it.name, it.category, it.lat, it.lon, it.cell) },
+            places.map { it.toPlace() },
+            stops.map { it.toPlace() },
+            reached,
         )
 
         companion object {
@@ -56,7 +60,9 @@ class ActiveWalkStore(private val file: File, private val now: () -> Long = Syst
                 walk.newCells,
                 walk.newPlaces,
                 walk.unknownPercent,
-                walk.places.map { StoredPlace(it.id, it.name, it.category, it.lat, it.lon, it.cell) },
+                walk.places.map(StoredPlace::of),
+                walk.stops.map(StoredPlace::of),
+                walk.reached,
             )
         }
     }
@@ -65,7 +71,13 @@ class ActiveWalkStore(private val file: File, private val now: () -> Long = Syst
     private data class StoredPoint(val lat: Double, val lon: Double)
 
     @Serializable
-    private data class StoredPlace(val id: Long, val name: String, val category: String, val lat: Double, val lon: Double, val cell: Long)
+    private data class StoredPlace(val id: Long, val name: String, val category: String, val lat: Double, val lon: Double, val cell: Long) {
+        fun toPlace() = PlaceCandidate(id, name, category, lat, lon, cell)
+
+        companion object {
+            fun of(place: PlaceCandidate) = StoredPlace(place.id, place.name, place.category, place.lat, place.lon, place.cell)
+        }
+    }
 
     private companion object {
         const val KEEP_MILLIS = 12 * 60 * 60_000L

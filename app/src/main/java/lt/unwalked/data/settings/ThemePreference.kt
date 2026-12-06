@@ -13,7 +13,7 @@ enum class ThemeMode(val label: String) {
 
 class ThemePreference(context: Context) {
     private val prefs = context.getSharedPreferences("preferences", Context.MODE_PRIVATE)
-    private val mutableTheme = MutableStateFlow(ThemeMode.entries.firstOrNull { it.name == prefs.getString(THEME, null) } ?: ThemeMode.System)
+    private val mutableTheme = MutableStateFlow(ThemeMode.entries.firstOrNull { it.name == prefs.getString(THEME, null) } ?: ThemeMode.Dark)
 
     val theme: StateFlow<ThemeMode> = mutableTheme.asStateFlow()
 

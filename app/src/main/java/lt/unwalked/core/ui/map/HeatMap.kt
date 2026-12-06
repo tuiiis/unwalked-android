@@ -1,6 +1,11 @@
 package lt.unwalked.core.ui.map
 
+import android.graphics.Bitmap
+import android.graphics.Canvas as AndroidCanvas
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.os.Bundle
 import android.view.Gravity
 import androidx.compose.animation.AnimatedVisibility
@@ -33,9 +38,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.graphics.createBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -86,6 +93,8 @@ data class MapMarker(val lat: Double, val lon: Double, val label: String? = null
 
 data class MapPlace(val id: Long, val lat: Double, val lon: Double, val group: CategoryGroup = CategoryGroup.Other)
 
+data class MapStop(val lat: Double, val lon: Double, val number: Int)
+
 @Composable
 fun HeatMap(
     h3: H3Core,
@@ -93,6 +102,10 @@ fun HeatMap(
     modifier: Modifier = Modifier,
     streaks: List<Streak> = emptyList(),
     route: List<LatLon> = emptyList(),
+    later: List<LatLon> = emptyList(),
+    stops: List<MapStop> = emptyList(),
+    walking: Boolean = false,
+    fitKey: Any? = null,
     marker: MapMarker? = null,
     position: MapMarker? = null,
     fitToRoute: Boolean = false,
@@ -113,6 +126,7 @@ fun HeatMap(
     onFocused: () -> Unit = {},
 ) {
     val palette = LocalPalette.current
+    val currentWalking by rememberUpdatedState(walking)
     val currentOnPlaceClick by rememberUpdatedState(onPlaceClick)
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -163,11 +177,14 @@ fun HeatMap(
             loaded.setStyle(if (palette.isDark) Style.Builder().fromJson(MapStyle.dark) else Style.Builder().fromUri(MapStyle.LIGHT)) { ready ->
                 ready.addSource(GeoJsonSource(TRAIL))
                 ready.addSource(GeoJsonSource(ROUTE))
+                ready.addSource(GeoJsonSource(LATER))
+                ready.addSource(GeoJsonSource(STOPS))
                 ready.addSource(GeoJsonSource(CITIES))
                 ready.addSource(GeoJsonSource(MARKER))
                 ready.addSource(GeoJsonSource(POSITION))
                 trailLayers(palette).forEach { ready.addLayerBelow(it, if (palette.isDark) MapStyle.DARK_LABELS else MapStyle.LIGHT_LABELS) }
                 routeLayers(palette.route.toArgb(), palette.isDark).forEach(ready::addLayer)
+                ready.addWalk(palette, density)
                 cityDots(palette.accent, palette.isDark).forEach(ready::addLayer)
                 ready.addSource(GeoJsonSource(PLACES))
                 ready.addSource(GeoJsonSource(CHOSEN))
@@ -204,7 +221,7 @@ fun HeatMap(
                 val collection = withContext(Dispatchers.Default) { lineFeatures(shape.shape(level)) }
                 ready.source(TRAIL)?.setGeoJson(collection)
                 if (!revealed && shape !== TrailMorph.EMPTY) {
-                    ready.showTrail(true, REVEAL_MILLIS)
+                    ready.showTrail(true, REVEAL_MILLIS, if (currentWalking) WALKING_TRAIL else 1f)
                     revealed = true
                 }
             }
@@ -266,16 +283,33 @@ fun HeatMap(
         }
     }
 
-    LaunchedEffect(style, route, fitToRoute) {
+    LaunchedEffect(style, walking, revealed) {
         val ready = style ?: return@LaunchedEffect
-        val line = if (route.size < 2) {
-            FeatureCollection.fromFeatures(emptyList())
-        } else {
-            FeatureCollection.fromFeature(
-                Feature.fromGeometry(LineString.fromLngLats(StreetGlow.routeLine(route).map { Point.fromLngLat(it.lon, it.lat) })),
-            )
-        }
-        ready.source(ROUTE)?.setGeoJson(line)
+        ready.showWalk(walking)
+        if (revealed) ready.showTrail(true, SWAP_MILLIS, if (walking) WALKING_TRAIL else 1f)
+    }
+
+    LaunchedEffect(style, later, stops) {
+        val ready = style ?: return@LaunchedEffect
+        ready.source(LATER)?.setGeoJson(line(later, smooth = false))
+        ready.source(STOPS)?.setGeoJson(
+            FeatureCollection.fromFeatures(
+                stops.map { stop ->
+                    Feature.fromGeometry(Point.fromLngLat(stop.lon, stop.lat)).apply {
+                        addStringProperty(KIND, if (stop == stops.first()) "stop-next-${stop.number}" else "stop-${stop.number}")
+                    }
+                },
+            ),
+        )
+    }
+
+    LaunchedEffect(style, route, walking) {
+        val ready = style ?: return@LaunchedEffect
+        ready.source(ROUTE)?.setGeoJson(line(route, smooth = !walking))
+    }
+
+    LaunchedEffect(style, if (walking) fitKey else route, fitToRoute) {
+        style ?: return@LaunchedEffect
         if (fitToRoute && route.size >= 2) {
             val bounds = LatLngBounds.Builder().includes(route.map { LatLng(it.lat, it.lon) }).build()
             map?.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, 120, 160 + with(density) { coveredTop.roundToPx() }, 120, 120 + (mapView.height * coveredBottom).toInt()))
@@ -365,6 +399,13 @@ fun HeatMap(
         }
     }
 }
+
+private fun line(points: List<LatLon>, smooth: Boolean): FeatureCollection =
+    if (points.size < 2) {
+        FeatureCollection.fromFeatures(emptyList())
+    } else {
+        FeatureCollection.fromFeature(Feature.fromGeometry(LineString.fromLngLats((if (smooth) StreetGlow.routeLine(points) else points).map { Point.fromLngLat(it.lon, it.lat) })))
+    }
 
 private fun point(marker: MapMarker?): FeatureCollection =
     FeatureCollection.fromFeatures(listOfNotNull(marker?.let { Feature.fromGeometry(Point.fromLngLat(it.lon, it.lat)) }))
@@ -463,6 +504,95 @@ private fun routeLayer(id: String, color: Int, width: Expression, opacity: Float
         PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND),
     )
 
+private fun Style.addWalk(palette: PaletteColors, density: Density) {
+    val px = { dp: Float -> with(density) { dp.dp.toPx() } }
+    addImage(ARROW, arrow(palette.background.toArgb(), px(ARROW_DP)))
+    for (number in 1..MAX_STOPS) {
+        addImage("stop-$number", badge(number, palette.panel.toArgb(), palette.route.toArgb(), palette.route.toArgb(), px(STOP_DP)))
+        addImage("stop-next-$number", badge(number, palette.route.toArgb(), palette.panel.toArgb(), palette.panel.toArgb(), px(NEXT_STOP_DP)))
+    }
+    addLayer(
+        LineLayer(LATER, LATER).withProperties(
+            PropertyFactory.lineColor(palette.route.toArgb()),
+            PropertyFactory.lineWidth(2f),
+            PropertyFactory.lineOpacity(0.5f),
+            PropertyFactory.lineDasharray(arrayOf(0.5f, 3f)),
+            PropertyFactory.lineCap(Property.LINE_CAP_ROUND),
+        ),
+    )
+    addLayer(routeLayer(LEG, palette.route.toArgb(), width = byZoom(10f to 3f, 14f to 5f, 17f to 9f), opacity = 1f).withProperties(PropertyFactory.lineOffset(byZoom(10f to 0f, 14f to LANE_DP, 17f to 2 * LANE_DP))))
+    addLayer(
+        SymbolLayer(ARROW, ROUTE).withProperties(
+            PropertyFactory.iconImage(ARROW),
+            PropertyFactory.symbolPlacement(Property.SYMBOL_PLACEMENT_LINE),
+            PropertyFactory.symbolSpacing(60f),
+            PropertyFactory.iconOffset(byLane()),
+            PropertyFactory.iconAllowOverlap(true),
+            PropertyFactory.iconIgnorePlacement(true),
+            PropertyFactory.iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
+        ),
+    )
+    addLayer(
+        SymbolLayer(STOPS, STOPS).withProperties(
+            PropertyFactory.iconImage(Expression.get(KIND)),
+            PropertyFactory.iconAllowOverlap(true),
+            PropertyFactory.iconIgnorePlacement(true),
+        ),
+    )
+    showWalk(false)
+}
+
+private fun Style.showWalk(walking: Boolean) {
+    if (!isFullyLoaded) return
+    val shown = { on: Boolean -> PropertyFactory.visibility(if (on) Property.VISIBLE else Property.NONE) }
+    listOf(LATER, LEG, ARROW, STOPS).forEach { getLayer(it)?.setProperties(shown(walking)) }
+    (1..ROUTE_GLOW_STEPS).map { "$ROUTE-glow-$it" }.plus(ROUTE).forEach { getLayer(it)?.setProperties(shown(!walking)) }
+}
+
+private fun byLane(): Expression =
+    Expression.interpolate(
+        Expression.exponential(1.6f),
+        Expression.zoom(),
+        Expression.stop(10f, Expression.literal(arrayOf(0f, 0f))),
+        Expression.stop(14f, Expression.literal(arrayOf(0f, LANE_DP))),
+        Expression.stop(17f, Expression.literal(arrayOf(0f, 2 * LANE_DP))),
+    )
+
+private fun arrow(color: Int, size: Float): Bitmap {
+    val bitmap = createBitmap(size.roundToInt(), size.roundToInt())
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        this.color = color
+        style = Paint.Style.STROKE
+        strokeWidth = size * 0.2f
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    val path = Path().apply {
+        moveTo(size * 0.38f, size * 0.25f)
+        lineTo(size * 0.62f, size * 0.5f)
+        lineTo(size * 0.38f, size * 0.75f)
+    }
+    AndroidCanvas(bitmap).drawPath(path, paint)
+    return bitmap
+}
+
+private fun badge(number: Int, fill: Int, stroke: Int, text: Int, size: Float): Bitmap {
+    val bitmap = createBitmap(size.roundToInt(), size.roundToInt())
+    val canvas = AndroidCanvas(bitmap)
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    val middle = size / 2
+    paint.color = stroke
+    canvas.drawCircle(middle, middle, middle, paint)
+    paint.color = fill
+    canvas.drawCircle(middle, middle, middle * 0.88f, paint)
+    paint.color = text
+    paint.textSize = size * 0.55f
+    paint.textAlign = Paint.Align.CENTER
+    paint.typeface = Typeface.DEFAULT_BOLD
+    canvas.drawText("$number", middle, middle - (paint.ascent() + paint.descent()) / 2, paint)
+    return bitmap
+}
+
 private fun placeFeature(place: MapPlace, selected: Boolean): Feature =
     Feature.fromGeometry(Point.fromLngLat(place.lon, place.lat)).apply {
         addNumberProperty(PLACE_ID, place.id)
@@ -555,19 +685,19 @@ private fun farToNear(city: Float, far: Float, near: Float): Expression =
         Expression.stop(NEAR_ZOOM, near),
     )
 
-private val TRAIL_OPACITY = mapOf(
-    "$TRAIL-off-bloom" to farToNear(0.03f, 0.08f, 0.15f),
-    "$TRAIL-off-core" to farToNear(0.35f, 0.5f, 0.75f),
-    "$TRAIL-bloom" to farToNear(0.05f, 0.25f, 0.35f),
-    "$TRAIL-halo" to farToNear(0f, 0f, 0.6f),
-    "$TRAIL-core" to farToNear(0.6f, 0.8f, 1f),
+private fun trailOpacity(share: Float) = mapOf(
+    "$TRAIL-off-bloom" to farToNear(0.03f * share, 0.08f * share, 0.15f * share),
+    "$TRAIL-off-core" to farToNear(0.35f * share, 0.5f * share, 0.75f * share),
+    "$TRAIL-bloom" to farToNear(0.05f * share, 0.25f * share, 0.35f * share),
+    "$TRAIL-halo" to farToNear(0f, 0f, 0.6f * share),
+    "$TRAIL-core" to farToNear(0.6f * share, 0.8f * share, 1f * share),
 )
 
 private fun Style.source(id: String): GeoJsonSource? = if (isFullyLoaded) getSource(id) as? GeoJsonSource else null
 
-private fun Style.showTrail(shown: Boolean, millis: Long) {
+private fun Style.showTrail(shown: Boolean, millis: Long, share: Float = 1f) {
     if (!isFullyLoaded) return
-    TRAIL_OPACITY.forEach { (id, opacity) ->
+    trailOpacity(share).forEach { (id, opacity) ->
         (getLayer(id) as? LineLayer)?.apply {
             lineOpacityTransition = TransitionOptions(millis, 0)
             setProperties(PropertyFactory.lineOpacity(if (shown) opacity else Expression.literal(0f)))
@@ -587,6 +717,16 @@ private fun lineFeatures(lines: List<GlowLine>): FeatureCollection =
 
 private const val TRAIL = "trail"
 private const val ROUTE = "route"
+private const val LATER = "later"
+private const val LEG = "leg"
+private const val ARROW = "arrow"
+private const val STOPS = "stops"
+private const val MAX_STOPS = 5
+private const val LANE_DP = 3f
+private const val ARROW_DP = 14f
+private const val STOP_DP = 24f
+private const val NEXT_STOP_DP = 32f
+private const val WALKING_TRAIL = 0.35f
 private const val ROUTE_GLOW_STEPS = 6
 private const val ON_STREET = "onStreet"
 private const val MORPH_MAX_ZOOM = 12.5

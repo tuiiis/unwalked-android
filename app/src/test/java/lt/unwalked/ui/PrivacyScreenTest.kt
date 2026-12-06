@@ -111,4 +111,14 @@ class PrivacyScreenTest {
         compose.onNodeWithTag("privacyPolicy").performScrollTo().performClick()
         assertEquals(1, opened)
     }
+
+    @Test
+    fun recordingCanBeTurnedOff() {
+        var recording: Boolean? = null
+        compose.setContent { UnwalkedTheme { PrivacyScreen(PrivacyUiState(recording = true), online = true, PrivacyActions(onRecording = { recording = it })) } }
+
+        compose.onNodeWithText("Location is saved on this phone while you move").assertIsDisplayed()
+        compose.onNodeWithTag("recording").performClick()
+        assertEquals(false, recording)
+    }
 }

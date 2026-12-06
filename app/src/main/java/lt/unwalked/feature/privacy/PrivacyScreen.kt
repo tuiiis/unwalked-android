@@ -57,6 +57,7 @@ import lt.unwalked.data.settings.ThemeMode
 data class PrivacyActions(
     val onBack: () -> Unit = {},
     val onStudyConsent: (Boolean) -> Unit = {},
+    val onRecording: (Boolean) -> Unit = {},
     val onRetention: (Retention) -> Unit = {},
     val onExport: () -> Unit = {},
     val onImportTimeline: () -> Unit = {},
@@ -88,6 +89,14 @@ fun PrivacyScreen(state: PrivacyUiState, online: Boolean, actions: PrivacyAction
             Text("Data and privacy", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
         }
         Group("History") {
+            SwitchRow(
+                "Record walks",
+                if (state.recording) "Location is saved on this phone while you move" else "Nothing is being recorded",
+                state.recording,
+                actions.onRecording,
+                Modifier.testTag("recording"),
+            )
+            Seam()
             LinkRow("Keep history", state.retention.label, onClick = { chooseRetention = true })
             Seam()
             LinkRow("Export my data", "JSON file with your visits and walked streets", enabled = !state.busy, onClick = actions.onExport)
@@ -275,9 +284,9 @@ private fun SectionTitle(text: String) {
 }
 
 @Composable
-private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
             .padding(horizontal = 16.dp, vertical = 14.dp),

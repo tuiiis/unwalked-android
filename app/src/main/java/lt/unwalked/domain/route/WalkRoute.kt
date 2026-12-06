@@ -11,6 +11,8 @@ data class WalkRoute(
     val newPlaces: Int,
     val unknownPercent: Int,
     val places: List<PlaceCandidate> = emptyList(),
+    val stops: List<PlaceCandidate> = emptyList(),
+    val reached: Int = 0,
 ) {
     val title: String
         get() {

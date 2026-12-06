@@ -73,6 +73,7 @@ import lt.unwalked.core.ui.components.isLandscape
 import lt.unwalked.core.ui.map.HeatMap
 import lt.unwalked.core.ui.map.MapMarker
 import lt.unwalked.core.ui.map.MapPlace
+import lt.unwalked.core.ui.map.MapStop
 import lt.unwalked.core.ui.map.mapPicture
 import lt.unwalked.core.ui.motion.Motion
 import lt.unwalked.core.ui.theme.BackdropHolder
@@ -160,13 +161,13 @@ private fun AuthFlow(container: AppContainer) {
         composable<SignIn> {
             val vm = rememberViewModel { AuthViewModel(AuthMode.SignIn, container.auth, container.errors) }
             val state by vm.state.collectAsStateWithLifecycle()
-            AuthScreen(state, vm::onEmail, vm::onPassword, vm::onConfirmation, vm::submit, onSwitchMode = { nav.navigate(Register) })
+            AuthScreen(state, vm::onEmail, vm::onPassword, vm::onConfirmation, vm::submit, onSwitchMode = { nav.navigate(Register) }, onTheme = container::useDark)
         }
         composable<Register> {
             val uri = LocalUriHandler.current
             val vm = rememberViewModel { AuthViewModel(AuthMode.Register, container.auth, container.errors) }
             val state by vm.state.collectAsStateWithLifecycle()
-            AuthScreen(state, vm::onEmail, vm::onPassword, vm::onConfirmation, vm::submit, onSwitchMode = { nav.back() }, onPrivacyPolicy = { runCatching { uri.openUri(PRIVACY_POLICY_URL) } })
+            AuthScreen(state, vm::onEmail, vm::onPassword, vm::onConfirmation, vm::submit, onSwitchMode = { nav.back() }, onPrivacyPolicy = { runCatching { uri.openUri(PRIVACY_POLICY_URL) } }, onTheme = container::useDark)
         }
     }
 }
@@ -249,26 +250,17 @@ private fun MainFlow(container: AppContainer) {
                         composable<Intro> { IntroRoute(container, nav) }
                         composable<Interests> {
                             val interests by container.preferences.interests.collectAsStateWithLifecycle()
-                            val done = {
-                                if (nav.previousBackStackEntry == null) {
-                                    nav.navigate(MapHome) {
-                                        popUpTo<Interests> { inclusive = true }
-                                        launchSingleTop = true
-                                    }
-                                } else {
-                                    nav.back()
-                                }
-                            }
                             InterestsScreen(
                                 interests,
                                 onSave = {
                                     container.preferences.setInterests(it)
-                                    done()
+                                    nav.back()
                                 },
                                 onSkip = {
                                     container.preferences.skipInterests()
-                                    done()
+                                    nav.back()
                                 },
+                                onTheme = container::useDark,
                             )
                         }
                         composable<Stats> {
@@ -390,6 +382,14 @@ private fun MainFlow(container: AppContainer) {
                             }
                             val state by vm.state.collectAsStateWithLifecycle()
                             val guessed by container.feedback.guessedVisits.collectAsStateWithLifecycle(emptyList())
+                            val locationAccess = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+                                if (Permissions.hasLocation(context)) {
+                                    container.preferences.setRecording(true)
+                                    LocationService.start(context)
+                                } else {
+                                    container.errors.info("Location is off for Unwalked, so walks cannot be recorded.")
+                                }
+                            }
                             val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
                                 uri?.let { target -> context.contentResolver.openOutputStream(target)?.let(vm::export) }
                             }
@@ -402,6 +402,18 @@ private fun MainFlow(container: AppContainer) {
                                 actions = PrivacyActions(
                                     onBack = { nav.back() },
                                     onStudyConsent = vm::setStudyConsent,
+                                    onRecording = { on ->
+                                        when {
+                                            !on -> vm.stopRecordingWalks()
+
+                                            Permissions.hasLocation(context) -> {
+                                                container.preferences.setRecording(true)
+                                                LocationService.start(context)
+                                            }
+
+                                            else -> locationAccess.launch(Permissions.foreground)
+                                        }
+                                    },
                                     onRetention = vm::setRetention,
                                     onExport = { exporter.launch("unwalked-export.json") },
                                     onImportTimeline = { timeline.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) },
@@ -482,6 +494,7 @@ private fun MapRoute(container: AppContainer, nav: NavHostController, calculator
             CurrentPosition(context.applicationContext, container.history::lastKnownPosition).updates().collect { value = MapMarker(it.lat, it.lon) }
         }
     }
+    LaunchedEffect(here) { here?.let { vm.onPosition(LatLon(it.lat, it.lon)) } }
     asking?.let { id -> AskVisit(container, id) }
     val suggested = (suggestions.content as? DiscoverContent.Ready)?.items.orEmpty()
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -512,6 +525,7 @@ private fun MapRoute(container: AppContainer, nav: NavHostController, calculator
             onFixRecording = { batterySaver -> if (batterySaver) SystemState.openBatterySaver(context) else SystemState.openLocationSettings(context) },
             onLater = vm::snoozeReminder,
             onEndWalk = vm::endWalk,
+            onSkipStop = vm::skipStop,
         ),
         suggestions,
         DiscoverActions(
@@ -534,7 +548,11 @@ private fun MapRoute(container: AppContainer, nav: NavHostController, calculator
             state.cells,
             modifier,
             streaks = state.streaks,
-            route = state.walk?.path.orEmpty(),
+            route = state.leg?.path.orEmpty(),
+            later = state.leg?.later.orEmpty(),
+            stops = state.walk?.takeIf { state.leg != null }?.let { walk -> walk.stops.mapIndexed { i, stop -> MapStop(stop.lat, stop.lon, i + 1) }.drop(walk.reached) }.orEmpty(),
+            walking = state.walk != null,
+            fitKey = state.leg?.number,
             position = here ?: state.walk?.path?.firstOrNull()?.let { MapMarker(it.lat, it.lon) },
             fitToRoute = state.walk != null,
             coveredBottom = if (isLandscape()) 0f else HOME_SHEET_SHARE,

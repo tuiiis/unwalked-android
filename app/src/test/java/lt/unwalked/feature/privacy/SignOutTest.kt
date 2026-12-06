@@ -37,14 +37,14 @@ class SignOutTest {
     @After
     fun close() = database.close()
 
-    @Test
-    fun signingOutStopsRecordingAndEndsTheWalk() {
-        val events = mutableListOf<String>()
-        val preferences = Preferences(context).apply { setRecording(true) }
-        val routes = object : RouteRepository {
-            override suspend fun walking(waypoints: List<LatLon>): Outcome<RoutedPath> = Outcome.Failure(AppError.NotFound("none"))
-        }
-        val vm = PrivacyViewModel(
+    private val events = mutableListOf<String>()
+    private val preferences = Preferences(context).apply { setRecording(true) }
+    private val routes = object : RouteRepository {
+        override suspend fun walking(waypoints: List<LatLon>): Outcome<RoutedPath> = Outcome.Failure(AppError.NotFound("none"))
+    }
+
+    private fun viewModel() =
+        PrivacyViewModel(
             preferences,
             HistoryRepository(context, database.tracks(), H3Core.newInstance()),
             FakeAuthRepository(),
@@ -56,9 +56,19 @@ class SignOutTest {
             endWalk = { events += "walk ended" },
         )
 
-        vm.signOut()
+    @Test
+    fun signingOutStopsRecordingAndEndsTheWalk() {
+        viewModel().signOut()
 
         assertEquals(listOf("recording stopped", "walk ended"), events)
+        assertFalse(preferences.recording.value)
+    }
+
+    @Test
+    fun recordingCanBeStoppedWithoutSigningOut() {
+        viewModel().stopRecordingWalks()
+
+        assertEquals(listOf("recording stopped"), events)
         assertFalse(preferences.recording.value)
     }
 }
