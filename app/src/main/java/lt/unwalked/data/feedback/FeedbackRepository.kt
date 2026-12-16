@@ -10,6 +10,7 @@ import lt.unwalked.core.network.UnwalkedApi
 import lt.unwalked.data.local.FeedbackOutboxDao
 import lt.unwalked.data.local.FeedbackOutboxEntity
 import lt.unwalked.data.local.GuessedVisitEntity
+import lt.unwalked.data.local.NoveltyColumns
 import lt.unwalked.data.local.PendingVisitEntity
 import lt.unwalked.domain.recommendation.AcceptedPlace
 import lt.unwalked.domain.recommendation.Novelty
@@ -43,7 +44,7 @@ class FeedbackRepository(
         val action = if (wasThere) FeedbackAction.Confirmed else FeedbackAction.Rejected
         val stars = rating?.takeIf { wasThere && it in 1..5 }
         outbox.answer(placeId, action.wire, stars)
-        record(visit.recommendationType, action, visit.category, visit.novelty(), stars)
+        record(visit.recommendationType, action, visit.category, visit.novelty.levels(), stars)
     }
 
     suspend fun opened(recommendationType: String, recommendation: Recommendation) {
@@ -58,10 +59,7 @@ class FeedbackRepository(
                 place.lat,
                 place.lon,
                 now(),
-                novelty.distance?.wire,
-                novelty.area?.wire,
-                novelty.recency?.wire,
-                novelty.category?.wire,
+                novelty.columns(),
                 place.name,
             ),
         )
@@ -74,8 +72,8 @@ class FeedbackRepository(
         val check = VisitMatcher.check(pending.map { AcceptedPlace(it.placeId, it.lat, it.lon, it.acceptedAt) }, stays, now())
         if (consent()) {
             val fresh = pending.filter { it.placeId in check.visited }.mapNotNull {
-                enqueue(it.recommendationType, FeedbackAction.Visited, it.category, it.novelty())
-                val guess = GuessedVisitEntity(it.placeId, it.name ?: "this place", it.recommendationType, it.category, now(), it.noveltyDistance, it.noveltyArea, it.noveltyRecency, it.noveltyCategory)
+                enqueue(it.recommendationType, FeedbackAction.Visited, it.category, it.novelty.levels())
+                val guess = GuessedVisitEntity(it.placeId, it.name ?: "this place", it.recommendationType, it.category, now(), it.novelty)
                 guess.takeIf { outbox.guessed(guess) != -1L }
             }
             if (fresh.isNotEmpty()) ask(fresh)
@@ -88,7 +86,7 @@ class FeedbackRepository(
     suspend fun flush(): Int {
         var sent = 0
         for (entry in outbox.pending(BATCH)) {
-            val request = FeedbackRequest(entry.eventId, entry.recommendationType, entry.action, entry.category, entry.noveltyRequest(), entry.rating)
+            val request = FeedbackRequest(entry.eventId, entry.recommendationType, entry.action, entry.category, entry.novelty.request(), entry.rating)
             when (val result = call { api.submitFeedback(request) }) {
                 is Outcome.Success -> if (result.value.isSuccessful || result.value.code() == 400) {
                     outbox.remove(entry.eventId)
@@ -111,35 +109,22 @@ class FeedbackRepository(
                 action.wire,
                 category,
                 now(),
-                novelty.distance?.wire,
-                novelty.area?.wire,
-                novelty.recency?.wire,
-                novelty.category?.wire,
+                novelty.columns(),
                 rating,
             ),
         )
     }
 
-    private fun FeedbackOutboxEntity.noveltyRequest(): NoveltyRequest? =
-        if (listOf(noveltyDistance, noveltyArea, noveltyRecency, noveltyCategory).all { it == null }) {
-            null
-        } else {
-            NoveltyRequest(noveltyDistance, noveltyArea, noveltyRecency, noveltyCategory)
-        }
+    private fun Novelty.columns() = NoveltyColumns(distance?.wire, area?.wire, recency?.wire, category?.wire)
 
-    private fun GuessedVisitEntity.novelty() = Novelty(
-        NoveltyLevel.fromWire(noveltyDistance),
-        NoveltyLevel.fromWire(noveltyArea),
-        NoveltyLevel.fromWire(noveltyRecency),
-        NoveltyLevel.fromWire(noveltyCategory),
+    private fun NoveltyColumns.levels() = Novelty(
+        NoveltyLevel.fromWire(distance),
+        NoveltyLevel.fromWire(area),
+        NoveltyLevel.fromWire(recency),
+        NoveltyLevel.fromWire(category),
     )
 
-    private fun PendingVisitEntity.novelty() = Novelty(
-        NoveltyLevel.fromWire(noveltyDistance),
-        NoveltyLevel.fromWire(noveltyArea),
-        NoveltyLevel.fromWire(noveltyRecency),
-        NoveltyLevel.fromWire(noveltyCategory),
-    )
+    private fun NoveltyColumns.request(): NoveltyRequest? = takeUnless { it == NoveltyColumns() }?.let { NoveltyRequest(distance, area, recency, category) }
 
     private companion object {
         const val BATCH = 50

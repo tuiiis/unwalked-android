@@ -1,6 +1,8 @@
 package lt.unwalked.data.settings
 
 import android.content.Context
+import android.content.SharedPreferences
+import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,40 +40,18 @@ class Preferences(context: Context, suffix: String = "") {
 
     val usualWalkKm: Double get() = prefs.getFloat(USUAL_WALK, WalkLength.DEFAULT_KM.toFloat()).toDouble()
 
-    fun setStudyConsent(value: Boolean) = save(STUDY, value) { mutableStudyConsent.value = it }
-    fun setRecording(value: Boolean) = save(RECORDING, value) { mutableRecording.value = it }
-    fun setFoundSomethingNew(value: Boolean) = save(FOUND_NEW, value) { mutableFoundSomethingNew.value = it }
-
-    fun setInterests(value: Set<Interest>) {
-        prefs.edit().putStringSet(INTERESTS, value.map { it.name }.toSet()).putBoolean(INTERESTS_ASKED, true).apply()
-        mutableInterests.value = value
-    }
-
-    fun setPeriod(value: Period) {
-        prefs.edit().putString(PERIOD, value.name).apply()
-        mutablePeriod.value = value
-    }
-
-    fun setUsualWalkKm(value: Double) {
-        prefs.edit().putFloat(USUAL_WALK, value.toFloat()).apply()
-    }
-
-    fun skipInterests() {
-        prefs.edit().putBoolean(INTERESTS_ASKED, true).apply()
-    }
-
-    fun setRetention(value: Retention) {
-        prefs.edit().putString(RETENTION, value.name).apply()
-        mutableRetention.value = value
-    }
-
-    fun snoozeReminderUntil(millis: Long) {
-        prefs.edit().putLong(SNOOZE, millis).apply()
-        mutableSnoozedUntil.value = millis
-    }
+    fun setStudyConsent(value: Boolean) = save(mutableStudyConsent, value) { putBoolean(STUDY, it) }
+    fun setRecording(value: Boolean) = save(mutableRecording, value) { putBoolean(RECORDING, it) }
+    fun setFoundSomethingNew(value: Boolean) = save(mutableFoundSomethingNew, value) { putBoolean(FOUND_NEW, it) }
+    fun setInterests(value: Set<Interest>) = save(mutableInterests, value) { putStringSet(INTERESTS, it.map(Interest::name).toSet()).putBoolean(INTERESTS_ASKED, true) }
+    fun setPeriod(value: Period) = save(mutablePeriod, value) { putString(PERIOD, it.name) }
+    fun setRetention(value: Retention) = save(mutableRetention, value) { putString(RETENTION, it.name) }
+    fun snoozeReminderUntil(millis: Long) = save(mutableSnoozedUntil, millis) { putLong(SNOOZE, it) }
+    fun setUsualWalkKm(value: Double) = prefs.edit { putFloat(USUAL_WALK, value.toFloat()) }
+    fun skipInterests() = prefs.edit { putBoolean(INTERESTS_ASKED, true) }
 
     fun clear() {
-        prefs.edit().clear().apply()
+        prefs.edit { clear() }
         mutableStudyConsent.value = false
         mutableRetention.value = Retention.Forever
         mutableRecording.value = false
@@ -81,9 +61,9 @@ class Preferences(context: Context, suffix: String = "") {
         mutablePeriod.value = Period.Year
     }
 
-    private fun save(key: String, value: Boolean, update: (Boolean) -> Unit) {
-        prefs.edit().putBoolean(key, value).apply()
-        update(value)
+    private fun <T> save(flow: MutableStateFlow<T>, value: T, write: SharedPreferences.Editor.(T) -> Unit) {
+        prefs.edit { write(value) }
+        flow.value = value
     }
 
     private companion object {

@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import androidx.core.content.edit
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -32,11 +33,11 @@ class KeystoreTokenStore(context: Context) : TokenStore {
         val cipher = Cipher.getInstance(TRANSFORMATION).apply { init(Cipher.ENCRYPT_MODE, key()) }
         val data = cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
         val sealed = Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + SEPARATOR + Base64.encodeToString(data, Base64.NO_WRAP)
-        prefs.edit().putString(KEY_TOKEN, sealed).apply()
+        prefs.edit { putString(KEY_TOKEN, sealed) }
     }
 
     override fun clear() {
-        prefs.edit().remove(KEY_TOKEN).apply()
+        prefs.edit { remove(KEY_TOKEN) }
     }
 
     private fun key(): SecretKey {

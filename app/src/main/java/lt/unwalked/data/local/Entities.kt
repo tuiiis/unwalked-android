@@ -1,5 +1,7 @@
 package lt.unwalked.data.local
 
+import androidx.room.ColumnInfo
+import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -47,10 +49,7 @@ data class FeedbackOutboxEntity(
     val action: String,
     val category: String?,
     val createdAt: Long,
-    val noveltyDistance: String? = null,
-    val noveltyArea: String? = null,
-    val noveltyRecency: String? = null,
-    val noveltyCategory: String? = null,
+    @Embedded val novelty: NoveltyColumns = NoveltyColumns(),
     val rating: Int? = null,
 )
 
@@ -62,10 +61,7 @@ data class PendingVisitEntity(
     val lat: Double,
     val lon: Double,
     val acceptedAt: Long,
-    val noveltyDistance: String?,
-    val noveltyArea: String?,
-    val noveltyRecency: String?,
-    val noveltyCategory: String?,
+    @Embedded val novelty: NoveltyColumns,
     val name: String? = null,
 )
 
@@ -76,10 +72,14 @@ data class GuessedVisitEntity(
     val recommendationType: String,
     val category: String?,
     val visitedAt: Long,
-    val noveltyDistance: String?,
-    val noveltyArea: String?,
-    val noveltyRecency: String?,
-    val noveltyCategory: String?,
+    @Embedded val novelty: NoveltyColumns,
     val answer: String? = null,
     val rating: Int? = null,
+)
+
+data class NoveltyColumns(
+    @ColumnInfo(name = "noveltyDistance") val distance: String? = null,
+    @ColumnInfo(name = "noveltyArea") val area: String? = null,
+    @ColumnInfo(name = "noveltyRecency") val recency: String? = null,
+    @ColumnInfo(name = "noveltyCategory") val category: String? = null,
 )

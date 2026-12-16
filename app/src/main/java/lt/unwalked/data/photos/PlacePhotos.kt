@@ -1,6 +1,7 @@
 package lt.unwalked.data.photos
 
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import java.io.IOException
 import java.net.URLDecoder
 import kotlin.math.abs
@@ -37,7 +38,7 @@ class PlacePhotos(
             cache.clear()
             loading.clear()
         }
-        store?.edit()?.clear()?.apply()
+        store?.edit { clear() }
     }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -72,7 +73,7 @@ class PlacePhotos(
             loading.remove(id)
             if (sure) cache[id] = url
         }
-        if (url != null) store?.edit()?.putString(key(id), url)?.apply()
+        if (url != null) store?.edit { putString(key(id), url) }
         return url
     }
 

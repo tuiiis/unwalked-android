@@ -1,6 +1,7 @@
 package lt.unwalked.data.account
 
 import android.content.SharedPreferences
+import androidx.core.content.edit
 import java.security.MessageDigest
 
 class Accounts(private val prefs: SharedPreferences) {
@@ -13,10 +14,10 @@ class Accounts(private val prefs: SharedPreferences) {
     fun switchTo(email: String): Boolean {
         val before = suffix
         val account = key(email)
-        prefs.edit().apply {
+        prefs.edit {
             if (!prefs.contains(FIRST)) putString(FIRST, account)
             putString(CURRENT, account)
-        }.apply()
+        }
         return suffix != before
     }
 

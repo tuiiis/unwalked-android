@@ -27,7 +27,7 @@ class MigrationTest {
         try {
             val outbox = database.feedbackOutbox()
             assertEquals(listOf("e1"), outbox.pending(10).map { it.eventId })
-            assertEquals(null, outbox.pending(10).single().noveltyDistance)
+            assertEquals(null, outbox.pending(10).single().novelty.distance)
             assertEquals(1, database.tracks().staysNow().size)
             assertEquals(0, outbox.pendingVisits().size)
         } finally {

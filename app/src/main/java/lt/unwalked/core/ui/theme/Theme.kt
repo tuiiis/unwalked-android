@@ -20,38 +20,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import lt.unwalked.R
 
-private fun darkScheme(p: PaletteColors) = darkColorScheme(
+private fun scheme(p: PaletteColors, dark: Boolean) = (if (dark) darkColorScheme() else lightColorScheme()).copy(
     primary = p.accent,
-    onPrimary = p.onAccent,
-    primaryContainer = p.accentDeep,
-    onPrimaryContainer = p.foreground,
-    secondary = p.accent,
-    onSecondary = p.onAccent,
-    secondaryContainer = p.accentDeep,
-    onSecondaryContainer = p.foreground,
-    tertiary = p.warning,
-    onTertiary = p.onAccent,
-    background = p.background,
-    onBackground = p.foreground,
-    surface = p.background,
-    onSurface = p.foreground,
-    surfaceVariant = p.panel,
-    onSurfaceVariant = p.muted,
-    surfaceContainerLowest = p.background,
-    surfaceContainerLow = p.panel,
-    surfaceContainer = p.panel,
-    surfaceContainerHigh = p.panelHigh,
-    surfaceContainerHighest = p.panelHigh,
-    outline = p.outline,
-    outlineVariant = p.line,
-    error = p.danger,
-    onError = p.onDanger,
-    inverseSurface = p.foreground,
-    inverseOnSurface = p.background,
-)
-
-private fun lightScheme(p: PaletteColors) = lightColorScheme(
-    primary = p.accent,
+    surfaceTint = p.accent,
     onPrimary = p.onAccent,
     primaryContainer = p.accentDeep,
     onPrimaryContainer = p.foreground,
@@ -116,7 +87,7 @@ private val shapes = Shapes(
 @Composable
 fun UnwalkedTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     val palette = if (dark) DarkColors else LightColors
-    val scheme = if (dark) darkScheme(palette) else lightScheme(palette)
+    val scheme = scheme(palette, dark)
     CompositionLocalProvider(LocalPalette provides palette) {
         MaterialTheme(colorScheme = scheme, typography = typography, shapes = shapes) {
             Surface(color = palette.background, contentColor = palette.foreground, content = content)

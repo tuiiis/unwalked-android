@@ -1,6 +1,7 @@
 package lt.unwalked.data.settings
 
 import android.content.Context
+import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -18,7 +19,7 @@ class ThemePreference(context: Context) {
     val theme: StateFlow<ThemeMode> = mutableTheme.asStateFlow()
 
     fun setTheme(value: ThemeMode) {
-        prefs.edit().putString(THEME, value.name).apply()
+        prefs.edit { putString(THEME, value.name) }
         mutableTheme.value = value
     }
 

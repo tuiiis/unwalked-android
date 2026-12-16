@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -136,11 +137,7 @@ fun MapScreen(state: MapUiState, actions: MapActions, places: DiscoverUiState = 
 private fun Landscape(state: MapUiState, actions: MapActions, places: DiscoverUiState, placeActions: DiscoverActions, map: @Composable () -> Unit) {
     val focus = LocalFocusManager.current
     var searching by rememberSaveable { mutableStateOf(places.query.isNotEmpty()) }
-    val closeSearch = {
-        focus.clearFocus()
-        searching = false
-        placeActions.onQuery("")
-    }
+    val closeSearch = searchCloser(focus, placeActions) { searching = false }
     BackHandler(searching, closeSearch)
     Row(Modifier.fillMaxSize()) {
         Column(Modifier.width(SidePanelWidth).fillMaxHeight().statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -176,11 +173,7 @@ private fun Portrait(state: MapUiState, actions: MapActions, places: DiscoverUiS
         scope.launch { sheet.partialExpand() }
     }
     val expand: () -> Unit = { if (!walking) scope.launch { sheet.expand() } }
-    val closeSearch = {
-        focus.clearFocus()
-        searching = false
-        placeActions.onQuery("")
-    }
+    val closeSearch = searchCloser(focus, placeActions) { searching = false }
     LaunchedEffect(walking) { if (walking) collapse() }
     LaunchedEffect(places.query) { list.scrollToItem(0) }
     LaunchedEffect(expanded) {
@@ -475,4 +468,10 @@ private fun ago(minutes: Long): String = when {
     minutes < 60 -> "$minutes min ago"
     minutes < 24 * 60 -> "${minutes / 60} h ago"
     else -> "${minutes / (24 * 60)} days ago"
+}
+
+private fun searchCloser(focus: FocusManager, placeActions: DiscoverActions, hide: () -> Unit): () -> Unit = {
+    focus.clearFocus()
+    hide()
+    placeActions.onQuery("")
 }

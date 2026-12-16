@@ -35,6 +35,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
+import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
@@ -248,7 +249,7 @@ private fun CountryFlag(country: CountryDays, chosen: Boolean, onClick: () -> Un
     val scope = rememberCoroutineScope()
     val tooltip = rememberTooltipState(isPersistent = true)
     TooltipBox(
-        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
         tooltip = { PlainTooltip(containerColor = Palette.PanelHigh, contentColor = Palette.Foreground) { Text(country.name, style = MaterialTheme.typography.bodyMedium) } },
         state = tooltip,
     ) {
@@ -319,7 +320,7 @@ private fun Globe(travel: Travel, focus: City?, modifier: Modifier) {
                     } else if (path == null) {
                         path = Path().apply { moveTo(at.x, at.y) }
                     } else {
-                        path?.lineTo(at.x, at.y)
+                        path.lineTo(at.x, at.y)
                     }
                 }
                 path?.let { drawPath(it, colour, style = Stroke(width, join = StrokeJoin.Round)) }

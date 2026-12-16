@@ -5,7 +5,7 @@ import kotlin.math.floor
 import lt.unwalked.domain.tracking.GeoMath
 
 data class City(val name: String, val country: String, val lat: Double, val lon: Double, val population: Int) {
-    val countryName: String get() = Locale("", country).getDisplayCountry(Locale.ENGLISH).ifBlank { country }
+    val countryName: String get() = Locale.forLanguageTag("und-$country").getDisplayCountry(Locale.ENGLISH).ifBlank { country }
 }
 
 class Gazetteer(cities: List<City>) {
