@@ -73,7 +73,7 @@ private val typography = Typography(
     bodySmall = style(14, 21),
     labelLarge = style(15, 20, FontWeight.Bold),
     labelMedium = style(14, 18, FontWeight.SemiBold),
-    labelSmall = style(13, 18, FontWeight.SemiBold),
+    labelSmall = style(14, 18, FontWeight.SemiBold),
 )
 
 private val shapes = Shapes(
