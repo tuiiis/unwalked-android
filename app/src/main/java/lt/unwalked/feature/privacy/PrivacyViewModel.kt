@@ -37,6 +37,7 @@ enum class LongTask(val title: String, val body: String, val cancelled: String, 
 
 data class PrivacyUiState(
     val email: String? = null,
+    val guest: Boolean = false,
     val studyConsent: Boolean = false,
     val recording: Boolean = false,
     val retention: Retention = Retention.Forever,
@@ -71,7 +72,7 @@ class PrivacyViewModel(
         preferences.recording,
         combine(preferences.retention, busy, task) { retention, working, running -> Extra(retention, working, running) },
     ) { session, consent, recording, extra ->
-        PrivacyUiState(session?.email, consent, recording, extra.retention, extra.busy || extra.task != null, extra.task)
+        PrivacyUiState(session?.email, session == null, consent, recording, extra.retention, extra.busy || extra.task != null, extra.task)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PrivacyUiState())
 
     fun stopRecordingWalks() {

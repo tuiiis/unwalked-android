@@ -121,4 +121,15 @@ class PrivacyScreenTest {
         compose.onNodeWithTag("recording").performClick()
         assertEquals(false, recording)
     }
+
+    @Test
+    fun aGuestCanSignInButHasNoAccountToDelete() {
+        var signIns = 0
+        compose.setContent { UnwalkedTheme { PrivacyScreen(PrivacyUiState(guest = true), online = true, PrivacyActions(onSignIn = { signIns++ })) } }
+
+        compose.onNodeWithTag("signIn").performScrollTo().performClick()
+        assertEquals(1, signIns)
+        assertEquals(0, compose.onAllNodesWithText("Delete account").fetchSemanticsNodes().size)
+        assertEquals(0, compose.onAllNodesWithText("Sign out").fetchSemanticsNodes().size)
+    }
 }

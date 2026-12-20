@@ -11,6 +11,7 @@ import lt.unwalked.core.error.ErrorReporter
 import lt.unwalked.core.error.Outcome
 import lt.unwalked.core.error.launchCatching
 import lt.unwalked.data.auth.AuthRepository
+import lt.unwalked.data.auth.GoogleChoice
 import lt.unwalked.domain.validation.CredentialErrors
 import lt.unwalked.domain.validation.CredentialsValidator
 
@@ -63,6 +64,28 @@ class AuthViewModel(
             if (result is Outcome.Failure) handle(result.error)
         }
     }
+
+    fun signInWithGoogle(choose: suspend () -> GoogleChoice) {
+        if (mutableState.value.submitting) return
+        mutableState.update { it.copy(submitting = true, formError = null) }
+        viewModelScope.launchCatching(errors, onFailure = { showGoogleError("Something went wrong. Try again.") }) {
+            when (val choice = choose()) {
+                is GoogleChoice.Chosen -> finishGoogle(auth.signInWithGoogle(choice.token))
+                GoogleChoice.Cancelled -> mutableState.update { it.copy(submitting = false) }
+                GoogleChoice.Unavailable -> showGoogleError("Google sign-in is not available on this phone.")
+            }
+        }
+    }
+
+    private fun finishGoogle(result: Outcome<Unit>) {
+        when (val error = (result as? Outcome.Failure)?.error) {
+            null -> mutableState.update { it.copy(submitting = false) }
+            is AppError.Unauthorized -> showGoogleError("Google sign-in failed. Try again.")
+            else -> showGoogleError(ErrorReporter.userText(error))
+        }
+    }
+
+    private fun showGoogleError(text: String) = mutableState.update { it.copy(submitting = false, formError = text) }
 
     private fun failed(error: AppError) {
         mutableState.update { it.copy(submitting = false) }

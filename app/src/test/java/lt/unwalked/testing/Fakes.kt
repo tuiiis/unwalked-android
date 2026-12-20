@@ -9,6 +9,7 @@ import lt.unwalked.core.error.Outcome
 import lt.unwalked.core.network.AreaDto
 import lt.unwalked.core.network.CredentialsRequest
 import lt.unwalked.core.network.FeedbackRequest
+import lt.unwalked.core.network.GoogleLoginRequest
 import lt.unwalked.core.network.LoginResponse
 import lt.unwalked.core.network.PlaceDto
 import lt.unwalked.core.network.PlacesByCellsRequest
@@ -19,6 +20,7 @@ import lt.unwalked.core.network.WalkingRouteDto
 import lt.unwalked.core.network.WalkingRouteRequest
 import lt.unwalked.core.session.AccessToken
 import lt.unwalked.data.auth.AuthRepository
+import lt.unwalked.data.auth.GoogleToken
 import lt.unwalked.data.local.FeedbackOutboxDao
 import lt.unwalked.data.local.FeedbackOutboxEntity
 import lt.unwalked.data.local.GuessedVisitEntity
@@ -44,6 +46,8 @@ class FakeAuthRepository(var result: Outcome<Unit> = Outcome.Success(Unit), var 
     override suspend fun register(email: String, password: String): Outcome<Unit> = result.also { calls += email to password }
     var deletions = 0
     var signOuts = 0
+    val googleTokens = mutableListOf<GoogleToken>()
+    override suspend fun signInWithGoogle(token: GoogleToken): Outcome<Unit> = result.also { googleTokens += token }
     override suspend fun deleteAccount(): Outcome<Unit> = result.also { deletions++ }
     override fun signOut() {
         signOuts++
@@ -124,6 +128,7 @@ class FakeApi(var feedbackCode: Int = 201, var failWith: Exception? = null) : Un
     val feedback = mutableListOf<FeedbackRequest>()
     override suspend fun register(body: CredentialsRequest) = RegisterResponse("id")
     override suspend fun login(body: CredentialsRequest) = LoginResponse("token", "Bearer", "2030-01-01T00:00:00Z")
+    override suspend fun loginWithGoogle(body: GoogleLoginRequest) = LoginResponse("token", "Bearer", "2030-01-01T00:00:00Z")
     override suspend fun deleteAccount(): Response<Unit> = Response.success(204, Unit)
     override suspend fun placesNear(lat: Double, lon: Double, radius: Double, category: String?, limit: Int?) = emptyList<PlaceDto>()
     override suspend fun placesByCells(body: PlacesByCellsRequest) = emptyList<PlaceDto>()

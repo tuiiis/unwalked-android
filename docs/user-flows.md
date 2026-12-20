@@ -6,6 +6,8 @@
 flowchart LR
     start([App start]) --> session{Signed in?}
     session -- no --> signin[Sign in]
+    signin -- "Skip" --> map
+    privacy -- "Sign in or create an account" --> signin
     signin <--> register[Create account]
     signin -- success --> map
     register -- success --> map
@@ -39,7 +41,7 @@ flowchart LR
 
 ## S2. Place recommendation
 
-0. Right after signing in the app asks once what the user likes to find, from eleven topics such as coffee, museums or parks. "Skip for now" leaves it empty. The answer can be changed later under Data and privacy, Your interests
+0. Right after signing in or continuing without an account the app asks once what the user likes to find, from eleven topics such as coffee, museums or parks. "Skip for now" leaves it empty. The answer can be changed later under Data and privacy, Your interests
 1. The map shows a list of places at the bottom. Dragging it up, tapping its title or tapping "Find something new" opens it over the map, and Back closes it. The search and filter buttons are in the header of the open list and change both the list and the dots on the map
 2. The default list, For you, mixes three kinds of places within 1.5 km of the user: unvisited places within 500 m of the streets walked in the chosen period come first, then places close to the user, and up to three well known sights are spread among them. Without history only the last two are used. Outside the preloaded Vilnius catalogue the app first asks the server to load the areas around the user from OpenStreetMap, and the list grows as they finish
 3. Each place gets a plain label instead of a score: "Overlooked" for a place the user has walked past many times, "On your way" for one right on a usual street, "Around the corner" for a short turn off it, "Just beyond" for one a little past where the user usually turns, and "Near you" for one close to where the user is. Places that fit the user's interests come first

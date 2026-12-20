@@ -8,7 +8,7 @@ Kotlin, Jetpack Compose with Material 3, MVVM with `StateFlow`, Room, Retrofit, 
 
 ## Try it
 
-Install the debug APK from the [latest release](https://github.com/tuiiis/unwalked-android/releases/latest). It talks to the public API at https://unwalked-api-7820623db8c8.herokuapp.com. Create an account to sign in.
+Install the debug APK from the [latest release](https://github.com/tuiiis/unwalked-android/releases/latest). It talks to the public API at https://unwalked-api-7820623db8c8.herokuapp.com. Create an account, or tap Skip.
 
 To get a map without walking first, open Data and privacy from the profile icon and tap Generate sample walks under Developer options. It builds half a year of walks on real streets around your last recorded location and adds trips to five capitals, so it works in any city.
 

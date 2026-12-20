@@ -16,6 +16,9 @@ interface UnwalkedApi {
     @POST("api/v1/auth/login")
     suspend fun login(@Body body: CredentialsRequest): LoginResponse
 
+    @POST("api/v1/auth/google")
+    suspend fun loginWithGoogle(@Body body: GoogleLoginRequest): LoginResponse
+
     @DELETE("api/v1/account")
     suspend fun deleteAccount(): Response<Unit>
 

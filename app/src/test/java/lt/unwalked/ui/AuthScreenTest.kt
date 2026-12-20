@@ -2,6 +2,8 @@ package lt.unwalked.ui
 
 import android.app.Application
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -16,6 +18,7 @@ import lt.unwalked.core.error.Outcome
 import lt.unwalked.core.ui.theme.UnwalkedTheme
 import lt.unwalked.feature.auth.AuthMode
 import lt.unwalked.feature.auth.AuthScreen
+import lt.unwalked.feature.auth.AuthUiState
 import lt.unwalked.feature.auth.AuthViewModel
 import lt.unwalked.testing.FakeAuthRepository
 import org.junit.Assert.assertEquals
@@ -34,13 +37,14 @@ class AuthScreenTest {
     private val repository = FakeAuthRepository()
 
     private var policyOpened = 0
+    private var guests = 0
 
     private fun show(mode: AuthMode): AuthViewModel {
         val vm = AuthViewModel(mode, repository, ErrorReporter(log = { _, _ -> }))
         compose.setContent {
             UnwalkedTheme {
                 val state by vm.state.collectAsStateWithLifecycle()
-                AuthScreen(state, vm::onEmail, vm::onPassword, vm::onConfirmation, vm::submit, onSwitchMode = {}, onPrivacyPolicy = { policyOpened++ })
+                AuthScreen(state, vm::onEmail, vm::onPassword, vm::onConfirmation, vm::submit, onSwitchMode = {}, onGuest = { guests++ }, onPrivacyPolicy = { policyOpened++ })
             }
         }
         return vm
@@ -88,5 +92,36 @@ class AuthScreenTest {
         compose.onNodeWithTag("dataNotice").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("privacyPolicy").performScrollTo().performClick()
         assertEquals(1, policyOpened)
+    }
+
+    @Test
+    fun theAppOpensWithoutAnAccount() {
+        show(AuthMode.SignIn)
+        compose.onNodeWithTag("guest").performScrollTo().performClick()
+        assertEquals(1, guests)
+        assertEquals(0, repository.calls.size)
+    }
+
+    @Test
+    fun theSignInScreenTellsGuestsWhatIsSentAndLinksThePolicy() {
+        show(AuthMode.SignIn)
+        compose.onNodeWithTag("guestNotice").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("privacyPolicy").performScrollTo().performClick()
+        assertEquals(1, policyOpened)
+    }
+
+    @Test
+    fun googleButtonAppearsOnlyWhenConfiguredAndComesWithTheNotice() {
+        var google by mutableStateOf<(() -> Unit)?>(null)
+        var chosen = 0
+        compose.setContent {
+            UnwalkedTheme { AuthScreen(AuthUiState(AuthMode.SignIn), {}, {}, {}, {}, {}, onGoogle = google) }
+        }
+        compose.onNodeWithTag("google").assertDoesNotExist()
+        compose.onNodeWithTag("dataNotice").assertDoesNotExist()
+        google = { chosen++ }
+        compose.onNodeWithTag("dataNotice").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("google").performScrollTo().performClick()
+        assertEquals(1, chosen)
     }
 }

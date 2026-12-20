@@ -9,6 +9,9 @@ data class CredentialsRequest(val email: String, val password: String)
 data class RegisterResponse(val userId: String)
 
 @Serializable
+data class GoogleLoginRequest(val idToken: String)
+
+@Serializable
 data class LoginResponse(val accessToken: String, val tokenType: String, val expiresAt: String)
 
 @Serializable

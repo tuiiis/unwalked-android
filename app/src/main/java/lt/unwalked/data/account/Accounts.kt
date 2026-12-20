@@ -5,9 +5,15 @@ import androidx.core.content.edit
 import java.security.MessageDigest
 
 class Accounts(private val prefs: SharedPreferences) {
-    val known: Boolean get() = current != null
+    val known: Boolean get() = guest || current != null
 
-    val suffix: String get() = current?.takeUnless { it == prefs.getString(FIRST, null) }?.let { "-$it" }.orEmpty()
+    val guest: Boolean get() = prefs.getBoolean(GUEST, false)
+
+    val suffix: String get() = if (guest) guestSuffix else accountSuffix
+
+    private val guestSuffix: String get() = if (prefs.contains(FIRST)) "-guest" else ""
+
+    private val accountSuffix: String get() = current?.takeUnless { it == prefs.getString(FIRST, null) }?.let { "-$it" }.orEmpty()
 
     private val current: String? get() = prefs.getString(CURRENT, null)
 
@@ -17,7 +23,14 @@ class Accounts(private val prefs: SharedPreferences) {
         prefs.edit {
             if (!prefs.contains(FIRST)) putString(FIRST, account)
             putString(CURRENT, account)
+            remove(GUEST)
         }
+        return suffix != before
+    }
+
+    fun continueAsGuest(): Boolean {
+        val before = suffix
+        prefs.edit { putBoolean(GUEST, true) }
         return suffix != before
     }
 
@@ -27,6 +40,7 @@ class Accounts(private val prefs: SharedPreferences) {
     private companion object {
         const val FIRST = "first"
         const val CURRENT = "current"
+        const val GUEST = "guest"
         const val KEY_BYTES = 8
     }
 }

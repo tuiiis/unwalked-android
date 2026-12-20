@@ -3,6 +3,8 @@ package lt.unwalked.feature.auth
 import lt.unwalked.core.error.AppError
 import lt.unwalked.core.error.ErrorReporter
 import lt.unwalked.core.error.Outcome
+import lt.unwalked.data.auth.GoogleChoice
+import lt.unwalked.data.auth.GoogleToken
 import lt.unwalked.testing.FakeAuthRepository
 import lt.unwalked.testing.MainDispatcherRule
 import org.junit.Assert.assertEquals
@@ -102,5 +104,37 @@ class AuthViewModelTest {
         vm.submit()
         assertFalse(vm.state.value.submitting)
         assertEquals("Something went wrong. Try again.", vm.state.value.formError)
+    }
+
+    @Test
+    fun googleTokenIsExchanged() {
+        val token = GoogleToken("id-token", "ona@example.test")
+        val vm = viewModel()
+        vm.signInWithGoogle { GoogleChoice.Chosen(token) }
+        assertEquals(listOf(token), repository.googleTokens)
+        assertFalse(vm.state.value.submitting)
+        assertNull(vm.state.value.formError)
+    }
+
+    @Test
+    fun cancelledGoogleSignInShowsNothing() {
+        val vm = viewModel()
+        vm.signInWithGoogle { GoogleChoice.Cancelled }
+        assertTrue(repository.googleTokens.isEmpty())
+        assertNull(vm.state.value.formError)
+        assertFalse(vm.state.value.submitting)
+    }
+
+    @Test
+    fun googleFailuresAreExplained() {
+        val vm = viewModel()
+        vm.signInWithGoogle { GoogleChoice.Unavailable }
+        assertEquals("Google sign-in is not available on this phone.", vm.state.value.formError)
+        repository.result = Outcome.Failure(AppError.Unauthorized("The Google token is not valid."))
+        vm.signInWithGoogle { GoogleChoice.Chosen(GoogleToken("forged", "ona@example.test")) }
+        assertEquals("Google sign-in failed. Try again.", vm.state.value.formError)
+        repository.result = Outcome.Failure(AppError.Conflict("An account with this email already exists. Sign in with the password."))
+        vm.signInWithGoogle { GoogleChoice.Chosen(GoogleToken("id-token", "ona@example.test")) }
+        assertEquals("An account with this email already exists. Sign in with the password.", vm.state.value.formError)
     }
 }

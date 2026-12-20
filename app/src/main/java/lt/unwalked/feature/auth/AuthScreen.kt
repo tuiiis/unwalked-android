@@ -48,6 +48,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import lt.unwalked.core.ui.components.PrimaryButton
+import lt.unwalked.core.ui.components.SecondaryButton
 import lt.unwalked.core.ui.components.ThemeButton
 import lt.unwalked.core.ui.components.readableWidth
 import lt.unwalked.core.ui.motion.Motion
@@ -63,8 +64,10 @@ fun AuthScreen(
     onConfirmation: (String) -> Unit,
     onSubmit: () -> Unit,
     onSwitchMode: () -> Unit,
+    onGuest: (() -> Unit)? = null,
     onPrivacyPolicy: () -> Unit = {},
     onTheme: (Boolean) -> Unit = {},
+    onGoogle: (() -> Unit)? = null,
 ) {
     val focus = LocalFocusManager.current
     val register = state.mode == AuthMode.Register
@@ -79,7 +82,10 @@ fun AuthScreen(
             .padding(horizontal = 24.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        ThemeButton(onTheme)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ThemeButton(onTheme, Modifier.weight(1f))
+            onGuest?.let { TextButton(onClick = it, modifier = Modifier.testTag("guest")) { Text("Skip") } }
+        }
         Icon(SoftIcons.Walk, contentDescription = null, tint = Palette.Accent, modifier = Modifier.size(40.dp))
         Text(if (register) "Create an account" else "Welcome to Unwalked", style = MaterialTheme.typography.headlineSmall)
         Text(
@@ -137,9 +143,9 @@ fun AuthScreen(
                 Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 8.dp))
             }
         }
-        if (register) {
+        if (register || onGoogle != null) {
             Text(
-                "Your email and a password hash are stored to sign you in. To find places and routes, the app sends points and areas of the map to our server without your account. The map and place photos come from other services.",
+                "Your email and a password hash or your Google account id are stored to sign you in. To find places and routes, the app sends points and areas of the map to our server without your account. The map and place photos come from other services.",
                 style = MaterialTheme.typography.bodySmall,
                 color = Palette.Muted,
                 modifier = Modifier.testTag("dataNotice"),
@@ -153,8 +159,20 @@ fun AuthScreen(
             loading = state.submitting,
             modifier = Modifier.testTag("submit"),
         )
+        if (onGoogle != null) {
+            SecondaryButton("Continue with Google", onClick = onGoogle, enabled = !state.submitting, modifier = Modifier.fillMaxWidth().testTag("google"))
+        }
         TextButton(onClick = onSwitchMode, modifier = Modifier.align(Alignment.CenterHorizontally)) {
             Text(if (register) "I already have an account" else "Create an account")
+        }
+        if (onGuest != null && !register && onGoogle == null) {
+            Text(
+                "Without an account, the app still sends points and areas of the map to our server to find places and routes.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Palette.Muted,
+                modifier = Modifier.testTag("guestNotice"),
+            )
+            TextButton(onClick = onPrivacyPolicy, contentPadding = PaddingValues(0.dp), modifier = Modifier.testTag("privacyPolicy")) { Text("Privacy policy") }
         }
         Spacer(Modifier.height(24.dp))
     }

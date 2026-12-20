@@ -16,7 +16,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
-class AccountDeletionTest {
+class AuthRepositoryTest {
     private val server = MockWebServer()
     private lateinit var auth: RemoteAuthRepository
 
@@ -48,5 +48,18 @@ class AccountDeletionTest {
         server.enqueue(MockResponse.Builder().code(500).body("{}").build())
         assertTrue((auth.deleteAccount() as Outcome.Failure).error is AppError.Server)
         assertNotNull(auth.session.value)
+    }
+
+    @Test
+    fun exchangesTheGoogleToken() = runTest {
+        server.enqueue(MockResponse.Builder().code(200).body("""{"accessToken":"fresh","tokenType":"Bearer","expiresAt":"2030-01-01T00:00:00Z"}""").build())
+
+        assertEquals(Outcome.Success(Unit), auth.signInWithGoogle(GoogleToken("id-token", "Ona@Example.test")))
+
+        val request = server.takeRequest()
+        assertEquals("POST /api/v1/auth/google HTTP/1.1", request.requestLine)
+        assertEquals("""{"idToken":"id-token"}""", request.body?.utf8())
+        assertEquals("fresh", auth.session.value?.value)
+        assertEquals("ona@example.test", auth.session.value?.email)
     }
 }

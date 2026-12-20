@@ -2,6 +2,7 @@ package lt.unwalked.navigation
 
 import android.content.Intent
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
@@ -131,6 +132,8 @@ import lt.unwalked.tracking.StartingPoint
 @Composable
 fun UnwalkedApp(container: AppContainer) {
     val session by container.auth.session.collectAsStateWithLifecycle()
+    val guest by container.guest.collectAsStateWithLifecycle()
+    val choosingAccount by container.choosingAccount.collectAsStateWithLifecycle()
     val snackbars = remember { SnackbarHostState() }
 
     LaunchedEffect(Unit) {
@@ -149,7 +152,7 @@ fun UnwalkedApp(container: AppContainer) {
         contentWindowInsets = WindowInsets(0),
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-            Crossfade(session == null, label = "session") { signedOut -> if (signedOut) AuthFlow(container) else key(container.account) { MainFlow(container) } }
+            Crossfade(session == null && (!guest || choosingAccount), label = "session") { signedOut -> if (signedOut) AuthFlow(container) else key(container.account) { MainFlow(container) } }
         }
     }
 }
@@ -159,15 +162,20 @@ private fun AuthFlow(container: AppContainer) {
     val nav = rememberNavController()
     NavHost(nav, startDestination = SignIn, enterTransition = Motion.enter, exitTransition = Motion.exit, popEnterTransition = Motion.popEnter, popExitTransition = Motion.popExit) {
         composable<SignIn> {
+            val uri = LocalUriHandler.current
+            val context = LocalContext.current
+            val guest by container.guest.collectAsStateWithLifecycle()
+            BackHandler(guest) { container.continueAsGuest() }
             val vm = rememberViewModel { AuthViewModel(AuthMode.SignIn, container.auth, container.errors) }
             val state by vm.state.collectAsStateWithLifecycle()
-            AuthScreen(state, vm::onEmail, vm::onPassword, vm::onConfirmation, vm::submit, onSwitchMode = { nav.navigate(Register) }, onTheme = container::useDark)
+            AuthScreen(state, vm::onEmail, vm::onPassword, vm::onConfirmation, vm::submit, onSwitchMode = { nav.navigate(Register) }, onGuest = container::continueAsGuest, onPrivacyPolicy = { runCatching { uri.openUri(PRIVACY_POLICY_URL) } }, onTheme = container::useDark, onGoogle = container.googleSignIn?.let { google -> { vm.signInWithGoogle { google.choose(context) } } })
         }
         composable<Register> {
             val uri = LocalUriHandler.current
+            val context = LocalContext.current
             val vm = rememberViewModel { AuthViewModel(AuthMode.Register, container.auth, container.errors) }
             val state by vm.state.collectAsStateWithLifecycle()
-            AuthScreen(state, vm::onEmail, vm::onPassword, vm::onConfirmation, vm::submit, onSwitchMode = { nav.back() }, onPrivacyPolicy = { runCatching { uri.openUri(PRIVACY_POLICY_URL) } }, onTheme = container::useDark)
+            AuthScreen(state, vm::onEmail, vm::onPassword, vm::onConfirmation, vm::submit, onSwitchMode = { nav.back() }, onPrivacyPolicy = { runCatching { uri.openUri(PRIVACY_POLICY_URL) } }, onTheme = container::useDark, onGoogle = container.googleSignIn?.let { google -> { vm.signInWithGoogle { google.choose(context) } } })
         }
     }
 }
@@ -421,6 +429,7 @@ private fun MainFlow(container: AppContainer) {
                                     onDelete = vm::deleteAll,
                                     onCancelTask = vm::cancelTask,
                                     onSample = vm::loadSample,
+                                    onSignIn = { container.choosingAccount.value = true },
                                     onSignOut = vm::signOut,
                                     onDeleteAccount = vm::deleteAccount,
                                     onPrivacyPolicy = { runCatching { uri.openUri(PRIVACY_POLICY_URL) } },

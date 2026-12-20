@@ -8,6 +8,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import lt.unwalked.core.error.ErrorReporter
 import lt.unwalked.core.network.NetworkModule
@@ -18,6 +19,7 @@ import lt.unwalked.core.session.TokenStore
 import lt.unwalked.core.ui.map.MapStyle
 import lt.unwalked.data.account.Accounts
 import lt.unwalked.data.auth.AuthRepository
+import lt.unwalked.data.auth.GoogleSignIn
 import lt.unwalked.data.auth.RemoteAuthRepository
 import lt.unwalked.data.feedback.FeedbackRepository
 import lt.unwalked.data.feedback.VisitQuestions
@@ -65,6 +67,9 @@ class AppContainer(context: Context) {
     private val accounts by lazy { Accounts(appContext.getSharedPreferences("accounts", Context.MODE_PRIVATE)) }
     private val opened = mutableMapOf<String, Account>()
     val account: Account get() = synchronized(opened) { opened.getOrPut(accounts.suffix) { Account(accounts.suffix) } }
+    private val mutableGuest by lazy { MutableStateFlow(accounts.guest) }
+    val guest: StateFlow<Boolean> get() = mutableGuest
+    val choosingAccount = MutableStateFlow(false)
 
     fun useDark(dark: Boolean) = theme.setTheme(if (dark) ThemeMode.Dark else ThemeMode.Light)
 
@@ -72,9 +77,21 @@ class AppContainer(context: Context) {
         if (!accounts.known) tokens.read()?.let { accounts.switchTo(it.email) }
     }
 
+    fun continueAsGuest() {
+        changeAccount { accounts.continueAsGuest() }
+        mutableGuest.value = true
+        choosingAccount.value = false
+    }
+
     private fun signedIn(email: String) {
+        changeAccount { accounts.switchTo(email) }
+        mutableGuest.value = false
+        choosingAccount.value = false
+    }
+
+    private fun changeAccount(change: () -> Boolean) {
         val previous = account
-        if (!accounts.switchTo(email)) return
+        if (!change()) return
         if (previous.preferences.recording.value) {
             LocationService.stop(appContext)
             previous.preferences.setRecording(false)
@@ -106,6 +123,7 @@ class AppContainer(context: Context) {
     private val call by lazy { SafeApiCall(NetworkModule.json) }
 
     val auth: AuthRepository by lazy { RemoteAuthRepository(api, call, tokens, onSignedIn = ::signedIn) }
+    val googleSignIn: GoogleSignIn? by lazy { BuildConfig.GOOGLE_CLIENT_ID.takeIf { it.isNotEmpty() }?.let(::GoogleSignIn) }
     val history: HistoryRepository get() = account.history
     val knownAreas: KnownAreas by lazy { StoredAreas(appContext.getSharedPreferences("areas", Context.MODE_PRIVATE)) }
     val places: PlacesRepository by lazy { RemotePlacesRepository(api, call, h3, known = knownAreas) }

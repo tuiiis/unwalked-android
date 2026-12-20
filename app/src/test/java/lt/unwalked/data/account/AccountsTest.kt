@@ -48,4 +48,32 @@ class AccountsTest {
         accounts.switchTo("jonas@example.test")
         assertEquals(accounts.suffix, Accounts(prefs).suffix)
     }
+
+    @Test
+    fun walksRecordedWithoutAnAccountStayWithTheFirstAccount() {
+        assertFalse(accounts.continueAsGuest())
+        assertTrue(accounts.guest)
+        assertFalse(accounts.switchTo("ona@example.test"))
+        assertFalse(accounts.guest)
+        assertEquals("", accounts.suffix)
+    }
+
+    @Test
+    fun aGuestNeverSeesTheDataOfAnAccount() {
+        accounts.switchTo("ona@example.test")
+        assertTrue(accounts.continueAsGuest())
+        assertEquals("-guest", accounts.suffix)
+        assertTrue(accounts.switchTo("ona@example.test"))
+        assertEquals("", accounts.suffix)
+        accounts.switchTo("jonas@example.test")
+        assertTrue(accounts.continueAsGuest())
+        assertEquals("-guest", accounts.suffix)
+    }
+
+    @Test
+    fun theGuestIsRememberedAfterARestart() {
+        accounts.continueAsGuest()
+        assertTrue(Accounts(prefs).guest)
+        assertTrue(Accounts(prefs).known)
+    }
 }

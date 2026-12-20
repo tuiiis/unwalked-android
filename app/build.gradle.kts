@@ -11,6 +11,7 @@ plugins {
 val apiBaseUrl = providers.gradleProperty("unwalked.apiBaseUrl").get()
 val localProperties = Properties().apply { rootProject.file("local.properties").takeIf { it.isFile }?.inputStream()?.use { load(it) } }
 val mapillaryToken = providers.gradleProperty("unwalked.mapillaryToken").orElse(localProperties.getProperty("MAPILLARY_TOKEN", "")).get()
+val googleClientId = providers.gradleProperty("unwalked.googleClientId").orElse(localProperties.getProperty("GOOGLE_CLIENT_ID", "")).get()
 val releaseSigning = localProperties.getProperty("RELEASE_SIGNING")?.let { file(it) }?.takeIf { it.isFile }?.let { path -> Properties().apply { path.inputStream().use { load(it) } } }
 
 android {
@@ -25,6 +26,7 @@ android {
         versionName = "0.5.0"
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
         buildConfigField("String", "MAPILLARY_TOKEN", "\"$mapillaryToken\"")
+        buildConfigField("String", "GOOGLE_CLIENT_ID", "\"$googleClientId\"")
     }
 
     signingConfigs {
@@ -113,6 +115,9 @@ dependencies {
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)
     implementation(libs.work.runtime)
+    implementation(libs.credentials)
+    implementation(libs.credentials.play)
+    implementation(libs.google.id)
     implementation(libs.play.location)
     implementation(libs.coroutines.android)
     implementation(libs.coroutines.play)

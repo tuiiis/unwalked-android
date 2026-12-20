@@ -65,6 +65,7 @@ data class PrivacyActions(
     val onCancelTask: () -> Unit = {},
     val onDelete: () -> Unit = {},
     val onSample: () -> Unit = {},
+    val onSignIn: () -> Unit = {},
     val onSignOut: () -> Unit = {},
     val onDeleteAccount: () -> Unit = {},
     val onPrivacyPolicy: () -> Unit = {},
@@ -144,16 +145,20 @@ fun PrivacyScreen(state: PrivacyUiState, online: Boolean, actions: PrivacyAction
         Group("Account") {
             LinkRow("Your interests", actions.interests.ifEmpty { "Not chosen yet" }, onClick = actions.onInterests)
             Seam()
-            LinkRow("Sign out", state.email ?: "", onClick = actions.onSignOut)
-            Seam()
-            LinkRow(
-                "Delete account",
-                if (online) "Your account and all data on this phone" else "Needs an internet connection",
-                color = MaterialTheme.colorScheme.error,
-                enabled = online && !state.busy,
-                onClick = { confirmAccountDeletion = true },
-                tag = "deleteAccount",
-            )
+            if (state.guest) {
+                LinkRow("Sign in or create an account", "You are using the app without an account", enabled = !state.busy, onClick = actions.onSignIn, tag = "signIn")
+            } else {
+                LinkRow("Sign out", state.email ?: "", onClick = actions.onSignOut)
+                Seam()
+                LinkRow(
+                    "Delete account",
+                    if (online) "Your account and all data on this phone" else "Needs an internet connection",
+                    color = MaterialTheme.colorScheme.error,
+                    enabled = online && !state.busy,
+                    onClick = { confirmAccountDeletion = true },
+                    tag = "deleteAccount",
+                )
+            }
         }
         Group("About") {
             LinkRow("Privacy policy", "What is collected, why and your rights", onClick = actions.onPrivacyPolicy, tag = "privacyPolicy")

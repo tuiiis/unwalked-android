@@ -72,7 +72,7 @@ class ScreenshotTest {
 
     @Test
     fun signIn() = capture("01-sign-in") {
-        AuthScreen(AuthUiState(AuthMode.SignIn, email = "ona@example", errors = CredentialErrors(email = "Enter an email like name@example.com."), submitted = true), {}, {}, {}, {}, {})
+        AuthScreen(AuthUiState(AuthMode.SignIn, email = "ona@example", errors = CredentialErrors(email = "Enter an email like name@example.com."), submitted = true), {}, {}, {}, {}, {}, onGuest = {})
     }
 
     @Test
