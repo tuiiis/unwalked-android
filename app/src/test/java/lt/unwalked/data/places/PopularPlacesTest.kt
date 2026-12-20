@@ -54,4 +54,17 @@ class PopularPlacesTest {
     fun anyOtherCodeIsUnexpected() = runTest {
         assertTrue((answer(404, "{}") as Outcome.Failure).error is AppError.Unexpected)
     }
+
+    @Test
+    fun theExactPositionIsNotSent() = runTest {
+        answer(200, "[]")
+        server.enqueue(MockResponse.Builder().code(200).body("[]").build())
+        places.near(54.6872, 25.2797, 1_500.0, 50)
+
+        repeat(2) {
+            val url = server.takeRequest().url
+            assertEquals("54.687", url.queryParameter("lat"))
+            assertEquals("25.28", url.queryParameter("lon"))
+        }
+    }
 }

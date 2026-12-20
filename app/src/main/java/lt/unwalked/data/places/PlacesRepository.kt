@@ -1,6 +1,7 @@
 package lt.unwalked.data.places
 
 import com.uber.h3core.H3Core
+import kotlin.math.round
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -69,13 +70,13 @@ class RemotePlacesRepository(
     }
 
     override suspend fun near(lat: Double, lon: Double, radiusMetres: Double, limit: Int): Outcome<List<PlaceCandidate>> =
-        when (val result = call { api.placesNear(lat, lon, radiusMetres, limit = limit) }) {
+        when (val result = call { api.placesNear(rounded(lat), rounded(lon), radiusMetres, limit = limit) }) {
             is Outcome.Success -> Outcome.Success(result.value.map { PlaceCandidate(it.id, it.name, it.category, it.lat, it.lon, h3.stringToH3(it.h3Cell)) })
             is Outcome.Failure -> result
         }
 
     override suspend fun popular(lat: Double, lon: Double): Outcome<List<PopularPlace>?> =
-        when (val result = call { api.popularPlaces(lat, lon) }) {
+        when (val result = call { api.popularPlaces(rounded(lat), rounded(lon)) }) {
             is Outcome.Success -> when {
                 result.value.code() == STILL_LOOKING -> Outcome.Success(null)
                 result.value.isSuccessful -> Outcome.Success(result.value.body().orEmpty().map { PopularPlace(it.id, it.name, it.category, it.lat, it.lon, it.articles, it.wikipediaUrl, it.osmUrl, it.city) })
@@ -99,7 +100,10 @@ class RemotePlacesRepository(
         return Outcome.Success(found.distinctBy { it.id })
     }
 
+    private fun rounded(degrees: Double): Double = round(degrees * POSITION_STEPS_PER_DEGREE) / POSITION_STEPS_PER_DEGREE
+
     private companion object {
+        const val POSITION_STEPS_PER_DEGREE = 1_000.0
         const val AREA_RESOLUTION = 5
         const val STILL_LOOKING = 202
         const val UNAVAILABLE = 503
