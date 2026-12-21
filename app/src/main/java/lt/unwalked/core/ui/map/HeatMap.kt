@@ -105,6 +105,7 @@ fun HeatMap(
     later: List<LatLon> = emptyList(),
     stops: List<MapStop> = emptyList(),
     walking: Boolean = false,
+    dimTrail: Boolean = false,
     fitKey: Any? = null,
     marker: MapMarker? = null,
     position: MapMarker? = null,
@@ -127,6 +128,7 @@ fun HeatMap(
 ) {
     val palette = LocalPalette.current
     val currentWalking by rememberUpdatedState(walking)
+    val currentDimTrail by rememberUpdatedState(dimTrail)
     val currentOnPlaceClick by rememberUpdatedState(onPlaceClick)
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -190,13 +192,13 @@ fun HeatMap(
                 ready.addSource(GeoJsonSource(CHOSEN))
                 ready.addPins(palette, pinIcons, density)
                 placeDots(PLACES, kindColor(palette), PLACE_DOT_RADIUS, PLACE_GLOW_OPACITY).forEach(ready::addLayer)
-                ready.addLayer(placePins(PLACES, PLACES))
+                placePins(PLACES).forEach(ready::addLayer)
                 placeDots(CHOSEN, kindColor(palette), CHOSEN_DOT_RADIUS, CHOSEN_GLOW_OPACITY).forEach(ready::addLayer)
-                ready.addLayer(placePins(CHOSEN, CHOSEN))
+                placePins(CHOSEN).forEach(ready::addLayer)
                 loaded.addOnMapClickListener { tapped ->
                     val screen = loaded.projection.toScreenLocation(tapped)
                     val area = RectF(screen.x - TAP_SLOP, screen.y - TAP_SLOP, screen.x + TAP_SLOP, screen.y + TAP_SLOP)
-                    val hit = loaded.queryRenderedFeatures(area, CHOSEN, "$CHOSEN-dot", PLACES, "$PLACES-dot").firstOrNull()
+                    val hit = loaded.queryRenderedFeatures(area, *pinLayers(CHOSEN), "$CHOSEN-dot", *pinLayers(PLACES), "$PLACES-dot").firstOrNull()
                     currentOnPlaceClick(hit?.getNumberProperty(PLACE_ID)?.toLong())
                     hit != null
                 }
@@ -221,7 +223,7 @@ fun HeatMap(
                 val collection = withContext(Dispatchers.Default) { lineFeatures(shape.shape(level)) }
                 ready.source(TRAIL)?.setGeoJson(collection)
                 if (!revealed && shape !== TrailMorph.EMPTY) {
-                    ready.showTrail(true, REVEAL_MILLIS, if (currentWalking) WALKING_TRAIL else 1f)
+                    ready.showTrail(true, REVEAL_MILLIS, if (currentWalking || currentDimTrail) WALKING_TRAIL else 1f)
                     revealed = true
                 }
             }
@@ -283,10 +285,10 @@ fun HeatMap(
         }
     }
 
-    LaunchedEffect(style, walking, revealed) {
+    LaunchedEffect(style, walking, dimTrail, revealed) {
         val ready = style ?: return@LaunchedEffect
         ready.showWalk(walking)
-        if (revealed) ready.showTrail(true, SWAP_MILLIS, if (walking) WALKING_TRAIL else 1f)
+        if (revealed) ready.showTrail(true, SWAP_MILLIS, if (walking || dimTrail) WALKING_TRAIL else 1f)
     }
 
     LaunchedEffect(style, later, stops) {
@@ -600,15 +602,25 @@ private fun placeFeature(place: MapPlace, selected: Boolean): Feature =
         addStringProperty(KIND, if (place.group in PinGroups) place.group.name else CategoryGroup.Other.name)
     }
 
-private fun placePins(id: String, source: String): SymbolLayer {
+private fun pinLayers(source: String): Array<String> = (1 until PIN_FRAMES).map { "$source-pin-$it" }.toTypedArray()
+
+private fun placePins(source: String): List<SymbolLayer> {
     val selected = Expression.get(SELECTED)
-    return SymbolLayer(id, source).withProperties(
-        PropertyFactory.iconImage(Expression.concat(Expression.literal("pin-"), Expression.get(KIND), Expression.switchCase(selected, Expression.literal("-selected"), Expression.literal("")))),
-        PropertyFactory.iconAnchor(Property.ICON_ANCHOR_BOTTOM),
-        PropertyFactory.iconAllowOverlap(true),
-        PropertyFactory.iconIgnorePlacement(true),
-        PropertyFactory.iconOpacity(byZoom(DOTS_UNTIL_ZOOM to 0f, PINS_FROM_ZOOM to 1f)),
-    )
+    val edge = { frame: Float -> DOTS_UNTIL_ZOOM + (PINS_FROM_ZOOM - DOTS_UNTIL_ZOOM) * frame / (PIN_FRAMES - 1) }
+    return (1 until PIN_FRAMES).map { frame ->
+        val shown = if (frame == PIN_FRAMES - 1) {
+            Expression.step(Expression.zoom(), Expression.literal(0f), Expression.stop(edge(frame - 0.5f), 1f))
+        } else {
+            Expression.step(Expression.zoom(), Expression.literal(0f), Expression.stop(edge(frame - 0.5f), 1f), Expression.stop(edge(frame + 0.5f), 0f))
+        }
+        SymbolLayer("$source-pin-$frame", source).withProperties(
+            PropertyFactory.iconImage(Expression.concat(Expression.literal("pin-"), Expression.get(KIND), Expression.switchCase(selected, Expression.literal("-selected"), Expression.literal("-$frame")))),
+            PropertyFactory.iconAnchor(Property.ICON_ANCHOR_CENTER),
+            PropertyFactory.iconAllowOverlap(true),
+            PropertyFactory.iconIgnorePlacement(true),
+            PropertyFactory.iconOpacity(shown),
+        )
+    }
 }
 
 private fun kindColor(palette: PaletteColors): Expression = Expression.match(
@@ -618,7 +630,7 @@ private fun kindColor(palette: PaletteColors): Expression = Expression.match(
 )
 
 private fun placeDots(source: String, color: Expression, radius: Float, glow: Float): List<CircleLayer> {
-    val fade = { from: Float, opacity: Float -> byZoom(CITY_DOT_ZOOM to from, DOTS_UNTIL_ZOOM to opacity, PINS_FROM_ZOOM to 0f) }
+    val fade = { from: Float, opacity: Float -> byZoom(CITY_DOT_ZOOM to from, DOTS_UNTIL_ZOOM to opacity, FIRST_PIN_ZOOM - DOT_SWAP_ZOOM to opacity, FIRST_PIN_ZOOM to 0f) }
     val size = { scale: Float -> byZoom(CITY_DOT_ZOOM to radius * scale * CITY_DOT_SHARE, DOTS_UNTIL_ZOOM to radius * scale) }
     return listOf(
         CircleLayer("$source-glow", source).withProperties(
@@ -758,6 +770,8 @@ private const val PLACES = "places"
 private const val CHOSEN = "places-chosen"
 private const val DOTS_UNTIL_ZOOM = 13.6f
 private const val PINS_FROM_ZOOM = 14.2f
+private const val FIRST_PIN_ZOOM = DOTS_UNTIL_ZOOM + (PINS_FROM_ZOOM - DOTS_UNTIL_ZOOM) * 0.5f / (PIN_FRAMES - 1)
+private const val DOT_SWAP_ZOOM = 0.001f
 private const val PLACE_DOT_RADIUS = 3.5f
 private const val CHOSEN_DOT_RADIUS = 6f
 private const val PLACE_GLOW_OPACITY = 0.35f

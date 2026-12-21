@@ -331,6 +331,7 @@ private fun MainFlow(container: AppContainer) {
                                         route = route?.path.orEmpty(),
                                         position = route?.path?.firstOrNull()?.let { MapMarker(it.lat, it.lon) },
                                         fitToRoute = true,
+                                        dimTrail = true,
                                         coveredBottom = if (landscape) 0f else ROUTE_SHEET_SHARE,
                                         coveredTop = if (landscape) 0.dp else OVERLAY_TOP,
                                         walkedStreets = container.walkedStreets::lines,

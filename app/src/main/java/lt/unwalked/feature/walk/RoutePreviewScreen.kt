@@ -267,9 +267,9 @@ private fun SelectedPlace(place: PlaceCandidate, photo: suspend (PlaceCandidate)
 @Composable
 private fun RouteTiles(route: WalkRoute) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        StatTile(route.newCells.toString(), "new streets", Modifier.weight(1f), SoftIcons.Streets)
-        StatTile(route.newPlaces.toString(), if (route.newPlaces == 1) "new place" else "new places", Modifier.weight(1f), SoftIcons.Place)
-        StatTile("${route.unknownPercent}%", "unwalked", Modifier.weight(1f), SoftIcons.Share)
+        StatTile(route.newCells.toString(), "new streets", Modifier.weight(1f), SoftIcons.Streets, iconBeside = true)
+        StatTile(route.newPlaces.toString(), if (route.newPlaces == 1) "new place" else "new places", Modifier.weight(1f), SoftIcons.Place, iconBeside = true)
+        StatTile("${route.unknownPercent}%", "unwalked", Modifier.weight(1f), SoftIcons.Share, iconBeside = true)
     }
 }
 

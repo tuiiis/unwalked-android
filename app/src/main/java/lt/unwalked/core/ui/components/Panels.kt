@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,6 +25,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import lt.unwalked.core.ui.motion.Motion
 import lt.unwalked.core.ui.theme.Palette
 import lt.unwalked.core.ui.theme.softCard
@@ -39,13 +41,26 @@ fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> 
 }
 
 @Composable
-fun StatTile(value: String, label: String, modifier: Modifier = Modifier, icon: ImageVector? = null) {
+fun StatTile(value: String, label: String, modifier: Modifier = Modifier, icon: ImageVector? = null, iconBeside: Boolean = false) {
     Column(modifier.padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        icon?.let { Icon(it, contentDescription = null, tint = Palette.Accent, modifier = Modifier.padding(bottom = 4.dp).size(22.dp)) }
-        AnimatedContent(value, transitionSpec = { Motion.counter(initialState.leadingNumber(), targetState.leadingNumber()) }, label = "stat") { shown ->
-            Text(shown, style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum"))
+        if (iconBeside) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                icon?.let { Icon(it, contentDescription = null, tint = Palette.Accent, modifier = Modifier.size(22.dp)) }
+                StatValue(value)
+            }
+        } else {
+            icon?.let { Icon(it, contentDescription = null, tint = Palette.Accent, modifier = Modifier.padding(bottom = 4.dp).size(22.dp)) }
+            StatValue(value)
         }
-        Text(label, style = MaterialTheme.typography.bodySmall, color = Palette.Muted, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        Text(label, style = MaterialTheme.typography.bodySmall, color = Palette.Muted, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun StatValue(value: String) {
+    AnimatedContent(value, transitionSpec = { Motion.counter(initialState.leadingNumber(), targetState.leadingNumber()) }, label = "stat") { shown ->
+        val style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum")
+        Text(shown, style = style, maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(minFontSize = MIN_STAT_SIZE, maxFontSize = style.fontSize))
     }
 }
 
@@ -97,3 +112,4 @@ fun MessageState(
 }
 
 private fun String.leadingNumber(): Double = takeWhile { it.isDigit() || it == '.' }.toDoubleOrNull() ?: 0.0
+private val MIN_STAT_SIZE = 16.sp
