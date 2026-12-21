@@ -24,19 +24,33 @@ class ShareViewModelTest {
     @Test
     fun drawsThePictureBeforeAnythingIsSent() {
         val drawn = CompletableDeferred<SharePicture?>()
-        vm.open { drawn.await() }
-        assertEquals(ShareState.Preparing, vm.state.value)
+        vm.open(3) { drawn.await() }
+        assertEquals(ShareState.Open(3), vm.state.value)
 
         drawn.complete(picture)
 
-        assertEquals(ShareState.Ready(picture), vm.state.value)
+        assertEquals(ShareState.Open(3, pictures = mapOf(0 to picture)), vm.state.value)
         assertTrue(repository.calls.isEmpty())
     }
 
     @Test
-    fun publishedLinkIsHandedOverWithTheName() {
+    fun eachPageIsDrawnOnceWhenItIsShown() {
+        val drawn = mutableListOf<Int>()
+        vm.open(3) { page -> SharePicture("page $page", byteArrayOf(page.toByte())).also { drawn += page } }
+
+        vm.show(2)
+        vm.show(0)
+        vm.show(2)
+
+        assertEquals(listOf(0, 2), drawn)
+        assertEquals("page 2", (vm.state.value as ShareState.Open).picture?.name)
+    }
+
+    @Test
+    fun publishesThePictureOnTheCurrentPage() {
         repository.answer = Outcome.Success("https://example.test/s/1")
-        vm.open { picture }
+        vm.open(2) { page -> if (page == 1) picture else SharePicture("other", byteArrayOf(9)) }
+        vm.show(1)
 
         vm.publish()
 
@@ -47,17 +61,17 @@ class ShareViewModelTest {
     @Test
     fun failureKeepsThePictureAndExplainsWhy() {
         repository.answer = Outcome.Failure(AppError.Network("offline"))
-        vm.open { picture }
+        vm.open(1) { picture }
 
         vm.publish()
 
-        assertEquals(ShareState.Ready(picture, publishing = false, error = ErrorReporter.userText(AppError.Network("offline"))), vm.state.value)
+        assertEquals(ShareState.Open(1, pictures = mapOf(0 to picture), error = ErrorReporter.userText(AppError.Network("offline"))), vm.state.value)
     }
 
     @Test
     fun endedSessionClosesTheDialog() {
         repository.answer = Outcome.Failure(AppError.Unauthorized("expired"))
-        vm.open { picture }
+        vm.open(1) { picture }
 
         vm.publish()
 
@@ -65,16 +79,19 @@ class ShareViewModelTest {
     }
 
     @Test
-    fun pictureThatCannotBeDrawnClosesTheDialog() {
-        vm.open { null }
+    fun pictureThatCannotBeDrawnIsMarkedAndCannotBeSent() {
+        vm.open(2) { null }
 
-        assertEquals(ShareState.Closed, vm.state.value)
+        vm.publish()
+
+        assertEquals(ShareState.Open(2, failed = setOf(0)), vm.state.value)
+        assertTrue(repository.calls.isEmpty())
     }
 
     @Test
     fun cancellingWhileDrawingIgnoresTheLatePicture() {
         val drawn = CompletableDeferred<SharePicture?>()
-        vm.open { drawn.await() }
+        vm.open(1) { drawn.await() }
         vm.close()
 
         drawn.complete(picture)

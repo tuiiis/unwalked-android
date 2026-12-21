@@ -304,7 +304,11 @@ private fun MainFlow(container: AppContainer) {
                                 share = StatsShare(
                                     shareState,
                                     signedIn = session != null,
-                                    onOpen = { state.share?.let { card -> shareVm.open { shareCardJpeg(context, card, palette)?.let { SharePicture(card.achievement, it) } } } },
+                                    onOpen = {
+                                        val cards = state.shares
+                                        shareVm.open(cards.size) { page -> cards[page].let { card -> shareCardJpeg(context, card, palette)?.let { SharePicture(card.achievement, it) } } }
+                                    },
+                                    onPage = shareVm::show,
                                     onPublish = shareVm::publish,
                                     onClose = shareVm::close,
                                     onSignIn = {

@@ -140,7 +140,7 @@ fun StatsScreen(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Stats", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f).semantics { heading() })
-            if (share != null && state.share != null) {
+            if (share != null && state.shares.isNotEmpty()) {
                 IconButton(onClick = share.onOpen, modifier = Modifier.size(48.dp)) {
                     Icon(SoftIcons.ShareLink, contentDescription = "Share your stats", tint = Palette.Foreground)
                 }

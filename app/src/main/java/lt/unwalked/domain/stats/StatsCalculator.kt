@@ -76,7 +76,7 @@ class StatsCalculator(
 
     fun cities(points: List<LatLon>): List<City> = gazetteer()?.let { TravelStats.cities(points, it) }.orEmpty()
 
-    fun homeArea(cells: List<CellVisit>): Long? = cells.groupingBy { it.areaCell }.fold(0) { passes, visit -> passes + visit.passes }.maxByOrNull { it.value }?.key
+    private fun homeArea(cells: List<CellVisit>): Long? = cells.groupingBy { it.areaCell }.fold(0) { passes, visit -> passes + visit.passes }.maxByOrNull { it.value }?.key
 
     fun aroundHome(cells: List<CellVisit>): List<CellVisit> {
         val home = homeArea(cells) ?: return emptyList()

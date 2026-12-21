@@ -6,6 +6,7 @@ import java.time.LocalDate
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import lt.unwalked.core.error.AppError
 import lt.unwalked.core.error.ErrorReporter
@@ -17,9 +18,16 @@ class SharePicture(val name: String, val jpeg: ByteArray)
 sealed interface ShareState {
     data object Closed : ShareState
 
-    data object Preparing : ShareState
-
-    data class Ready(val picture: SharePicture, val publishing: Boolean = false, val error: String? = null) : ShareState
+    data class Open(
+        val count: Int,
+        val page: Int = 0,
+        val pictures: Map<Int, SharePicture> = emptyMap(),
+        val failed: Set<Int> = emptySet(),
+        val publishing: Boolean = false,
+        val error: String? = null,
+    ) : ShareState {
+        val picture: SharePicture? get() = pictures[page]
+    }
 
     data class Published(val name: String, val url: String) : ShareState
 }
@@ -32,25 +40,33 @@ class ShareViewModel(
     private val mutableState = MutableStateFlow<ShareState>(ShareState.Closed)
     val state: StateFlow<ShareState> = mutableState.asStateFlow()
 
-    fun open(draw: suspend () -> SharePicture?) {
-        if (mutableState.value != ShareState.Closed) return
-        mutableState.value = ShareState.Preparing
-        viewModelScope.launch {
-            val picture = runCatching { draw() }.getOrNull()
-            if (mutableState.value != ShareState.Preparing) return@launch
-            mutableState.value = picture?.let { ShareState.Ready(it) } ?: ShareState.Closed
-            if (picture == null) errors.info("Could not draw the picture. Try again.")
-        }
+    private var draw: suspend (Int) -> SharePicture? = { null }
+    private val drawing = mutableSetOf<Int>()
+
+    fun open(count: Int, draw: suspend (Int) -> SharePicture?) {
+        if (mutableState.value != ShareState.Closed || count == 0) return
+        this.draw = draw
+        drawing.clear()
+        mutableState.value = ShareState.Open(count)
+        prepare(0)
+    }
+
+    fun show(page: Int) {
+        val open = mutableState.value as? ShareState.Open ?: return
+        if (page !in 0 until open.count || open.publishing) return
+        mutableState.value = open.copy(page = page, error = null)
+        prepare(page)
     }
 
     fun publish() {
-        val ready = mutableState.value as? ShareState.Ready ?: return
-        if (ready.publishing) return
-        mutableState.value = ready.copy(publishing = true, error = null)
+        val open = mutableState.value as? ShareState.Open ?: return
+        val picture = open.picture ?: return
+        if (open.publishing) return
+        mutableState.value = open.copy(publishing = true, error = null)
         viewModelScope.launch {
-            mutableState.value = when (val outcome = shares.publish(ready.picture.name, today(), ready.picture.jpeg)) {
-                is Outcome.Success -> ShareState.Published(ready.picture.name, outcome.value)
-                is Outcome.Failure -> failed(ready, outcome.error)
+            mutableState.value = when (val outcome = shares.publish(picture.name, today(), picture.jpeg)) {
+                is Outcome.Success -> ShareState.Published(picture.name, outcome.value)
+                is Outcome.Failure -> failed(open, outcome.error)
             }
         }
     }
@@ -59,12 +75,31 @@ class ShareViewModel(
         mutableState.value = ShareState.Closed
     }
 
-    private fun failed(ready: ShareState.Ready, error: AppError): ShareState {
+    private fun prepare(page: Int) {
+        val open = mutableState.value as? ShareState.Open ?: return
+        if (page in open.pictures || page in open.failed || !drawing.add(page)) return
+        val current = draw
+        viewModelScope.launch {
+            val picture = runCatching { current(page) }.getOrNull()
+            drawing.remove(page)
+            mutableState.update { state ->
+                if (state !is ShareState.Open || current !== draw) {
+                    state
+                } else if (picture == null) {
+                    state.copy(failed = state.failed + page)
+                } else {
+                    state.copy(pictures = state.pictures + (page to picture))
+                }
+            }
+        }
+    }
+
+    private fun failed(open: ShareState.Open, error: AppError): ShareState {
         if (error is AppError.Unauthorized) {
             errors.report(error)
             return ShareState.Closed
         }
         errors.log(error)
-        return ready.copy(publishing = false, error = ErrorReporter.userText(error))
+        return open.copy(publishing = false, error = ErrorReporter.userText(error))
     }
 }

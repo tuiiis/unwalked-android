@@ -39,7 +39,7 @@ data class StatsUiState(
     val longestWalkDay: String? = null,
     val places: PlaceHabits? = null,
     val cleared: List<LatLon> = emptyList(),
-    val share: ShareCard? = null,
+    val shares: List<ShareCard> = emptyList(),
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -53,7 +53,7 @@ class StatsViewModel(
     private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
     private val period = preferences.period
-    private val cards = h3?.let(::ShareCards)
+    private val cards = h3?.let { ShareCards(it, zone) }
 
     private val ranges = combine(history.cellVisits, period) { cells, selected -> Periods.range(selected, now(), zone, cells.minOfOrNull { it.firstSeen }) }
 
@@ -68,7 +68,7 @@ class StatsViewModel(
             stats = stats,
             longestWalkDay = stats.longestWalk?.let { StatsCalculator.dayLabel(it.start, zone) },
             cleared = h3?.let { grid -> local.filter { it.firstSeen <= range.end }.map { visit -> grid.cellToLatLng(visit.cell).let { LatLon(it.lat, it.lng) } } }.orEmpty(),
-            share = cards?.takeUnless { stats.isEmpty }?.card(range, stats, local, calculator.homeArea(cells)),
+            shares = cards?.takeUnless { stats.isEmpty }?.cards(range, stats, local).orEmpty(),
         )
     }.flowOn(Dispatchers.Default)
 

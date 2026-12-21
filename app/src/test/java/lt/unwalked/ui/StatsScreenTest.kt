@@ -83,18 +83,19 @@ class StatsScreenTest {
     @Test
     fun shareIconOpensTheDialogAndAGuestIsAskedToSignIn() {
         val stats = PeriodStats(26, 140, 3, 41.2, 18, 4, null, 441)
-        val card = ShareCard("November 2026", "November 2026: 26 new streets", 26, 3, 41.2, emptyList(), null)
-        val state = StatsUiState(loading = false, period = Period.Month, range = PeriodRange(0, 1, 0, "November 2026", "What is new this month"), stats = stats, share = card)
+        val card = ShareCard.Area("November 2026", 26, 3, 41.2, emptyList())
+        val state = StatsUiState(loading = false, period = Period.Month, range = PeriodRange(0, 1, 0, "November 2026", "What is new this month"), stats = stats, shares = listOf(card, ShareCard.Streak("November 2026", 5)))
         val picture = SharePicture(card.achievement, ByteArray(0))
         var opened = 0
         var signIn = 0
         var share by mutableStateOf<ShareState>(ShareState.Closed)
-        compose.setContent { UnwalkedTheme { StatsScreen(state, {}, {}, share = StatsShare(share, signedIn = false, onOpen = { opened++ }, onPublish = {}, onClose = {}, onSignIn = { signIn++ })) } }
+        compose.setContent { UnwalkedTheme { StatsScreen(state, {}, {}, share = StatsShare(share, signedIn = false, onOpen = { opened++ }, onPage = {}, onPublish = {}, onClose = {}, onSignIn = { signIn++ })) } }
 
         compose.onNodeWithContentDescription("Share your stats").performClick()
         assertEquals(1, opened)
-        share = ShareState.Ready(picture)
+        share = ShareState.Open(2, pictures = mapOf(0 to picture))
         compose.onNodeWithText("Sharing makes a public link, so it needs an account. Your walks stay on this phone.").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Picture 1 of 2").assertIsDisplayed()
         compose.onNodeWithText("Sign in to share").performClick()
         assertEquals(1, signIn)
     }
@@ -102,7 +103,7 @@ class StatsScreenTest {
     @Test
     fun noShareIconWithoutStats() {
         val state = StatsUiState(loading = false, period = Period.Month, range = PeriodRange(0, 1, 0, "November 2026", "What is new this month"), stats = PeriodStats(0, 0, 0, 0.0, 0, null, null, 0))
-        compose.setContent { UnwalkedTheme { StatsScreen(state, {}, {}, share = StatsShare(ShareState.Closed, signedIn = true, onOpen = {}, onPublish = {}, onClose = {}, onSignIn = {})) } }
+        compose.setContent { UnwalkedTheme { StatsScreen(state, {}, {}, share = StatsShare(ShareState.Closed, signedIn = true, onOpen = {}, onPage = {}, onPublish = {}, onClose = {}, onSignIn = {})) } }
 
         compose.onNodeWithContentDescription("Share your stats").assertDoesNotExist()
     }
