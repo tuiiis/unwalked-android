@@ -124,6 +124,7 @@ fun StatsScreen(
     onOpenMap: () -> Unit,
     onOpenCity: (City) -> Unit = {},
     fogPicture: suspend (MapFrame, IntSize) -> ImageBitmap? = { _, _ -> null },
+    share: StatsShare? = null,
 ) {
     Column(
         Modifier
@@ -137,7 +138,14 @@ fun StatsScreen(
             .padding(bottom = LocalBottomBar.current),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Text("Stats", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Stats", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f).semantics { heading() })
+            if (share != null && state.share != null) {
+                IconButton(onClick = share.onOpen, modifier = Modifier.size(48.dp)) {
+                    Icon(SoftIcons.ShareLink, contentDescription = "Share your stats", tint = Palette.Foreground)
+                }
+            }
+        }
         ChipRow(Period.entries, state.period, { it.label() }, onPeriod)
         val stats = state.stats
         val range = state.range
@@ -181,6 +189,7 @@ fun StatsScreen(
             }
         }
     }
+    share?.let { ShareDialog(it) }
 }
 
 @Composable

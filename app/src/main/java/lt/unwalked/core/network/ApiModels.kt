@@ -82,3 +82,12 @@ data class ProblemDetails(
 
 @Serializable
 data class AreaDto(val cell: String, val status: String, val region: String? = null)
+
+@Serializable
+data class ShareImageDto(val contentType: String, val data: String)
+
+@Serializable
+data class CreateShareRequest(val achievementName: String, val achievedOn: String, val image: ShareImageDto)
+
+@Serializable
+data class ShareDto(val id: String, val achievementName: String, val achievedOn: String, val pageUrl: String)

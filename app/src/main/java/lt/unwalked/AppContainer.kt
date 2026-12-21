@@ -38,6 +38,8 @@ import lt.unwalked.data.route.RouteRepository
 import lt.unwalked.data.settings.Preferences
 import lt.unwalked.data.settings.ThemeMode
 import lt.unwalked.data.settings.ThemePreference
+import lt.unwalked.data.share.RemoteShareRepository
+import lt.unwalked.data.share.ShareRepository
 import lt.unwalked.data.streets.CachedTileSource
 import lt.unwalked.data.streets.WalkedStreets
 import lt.unwalked.domain.recommendation.CandidateCells
@@ -130,6 +132,7 @@ class AppContainer(context: Context) {
     val photos: PlacePhotos by lazy { PlacePhotos(BuildConfig.MAPILLARY_TOKEN, appContext.getSharedPreferences("photos", Context.MODE_PRIVATE)) }
     val photoPrefetch: PhotoPrefetch get() = PhotoPrefetch(appContext, history, places, CandidateCells(h3, Cells.NEAR_QUERY_RESOLUTION), photos, near = history::lastKnownPosition)
     val routes: RouteRepository by lazy { RemoteRouteRepository(api, call) }
+    val shares: ShareRepository by lazy { RemoteShareRepository(api, call) }
     val gazetteer: Gazetteer by lazy { appContext.assets.open("cities.tsv").bufferedReader().useLines { Gazetteer.parse(it) } }
     val walkedStreets: WalkedStreets by lazy { WalkedStreets(CachedTileSource(OkHttpClient(), File(appContext.cacheDir, "streets"), MapStyle.TILES), File(appContext.cacheDir, "walked")) }
     val feedback: FeedbackRepository get() = account.feedback

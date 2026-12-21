@@ -46,6 +46,9 @@ interface UnwalkedApi {
     @POST("api/v1/routes/walking")
     suspend fun walkingRoute(@Body body: WalkingRouteRequest): WalkingRouteDto
 
+    @POST("api/v1/shares")
+    suspend fun createShare(@Body body: CreateShareRequest): ShareDto
+
     @POST("api/v1/feedback")
     suspend fun submitFeedback(@Body body: FeedbackRequest): Response<Unit>
 }

@@ -20,6 +20,8 @@ import lt.unwalked.data.history.HistoryRepository
 import lt.unwalked.data.places.PlacesRepository
 import lt.unwalked.data.settings.Preferences
 import lt.unwalked.domain.route.LatLon
+import lt.unwalked.domain.share.ShareCard
+import lt.unwalked.domain.share.ShareCards
 import lt.unwalked.domain.stats.FavouritePlaces
 import lt.unwalked.domain.stats.Period
 import lt.unwalked.domain.stats.PeriodRange
@@ -37,6 +39,7 @@ data class StatsUiState(
     val longestWalkDay: String? = null,
     val places: PlaceHabits? = null,
     val cleared: List<LatLon> = emptyList(),
+    val share: ShareCard? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -50,19 +53,22 @@ class StatsViewModel(
     private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
     private val period = preferences.period
+    private val cards = h3?.let(::ShareCards)
 
     private val ranges = combine(history.cellVisits, period) { cells, selected -> Periods.range(selected, now(), zone, cells.minOfOrNull { it.firstSeen }) }
 
     private val base = combine(history.cellVisits, history.stayVisits, period) { cells, stays, selected ->
         val range = Periods.range(selected, now(), zone, cells.minOfOrNull { it.firstSeen })
         val stats = calculator.calculate(range, cells, history.pointsSince(range.start), stays)
+        val local = calculator.aroundHome(cells)
         StatsUiState(
             loading = false,
             period = selected,
             range = range,
             stats = stats,
             longestWalkDay = stats.longestWalk?.let { StatsCalculator.dayLabel(it.start, zone) },
-            cleared = h3?.let { grid -> calculator.aroundHome(cells).filter { it.firstSeen <= range.end }.map { visit -> grid.cellToLatLng(visit.cell).let { LatLon(it.lat, it.lng) } } }.orEmpty(),
+            cleared = h3?.let { grid -> local.filter { it.firstSeen <= range.end }.map { visit -> grid.cellToLatLng(visit.cell).let { LatLon(it.lat, it.lng) } } }.orEmpty(),
+            share = cards?.takeUnless { stats.isEmpty }?.card(range, stats, local, calculator.homeArea(cells)),
         )
     }.flowOn(Dispatchers.Default)
 

@@ -1,6 +1,9 @@
 package lt.unwalked.ui
 
 import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -9,6 +12,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import lt.unwalked.core.ui.theme.UnwalkedTheme
 import lt.unwalked.domain.route.LatLon
+import lt.unwalked.domain.share.ShareCard
 import lt.unwalked.domain.stats.City
 import lt.unwalked.domain.stats.CityDays
 import lt.unwalked.domain.stats.CountryDays
@@ -17,7 +21,10 @@ import lt.unwalked.domain.stats.PeriodRange
 import lt.unwalked.domain.stats.PeriodStats
 import lt.unwalked.domain.stats.Travel
 import lt.unwalked.domain.stats.Walk
+import lt.unwalked.feature.stats.SharePicture
+import lt.unwalked.feature.stats.ShareState
 import lt.unwalked.feature.stats.StatsScreen
+import lt.unwalked.feature.stats.StatsShare
 import lt.unwalked.feature.stats.StatsUiState
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -71,5 +78,32 @@ class StatsScreenTest {
         compose.onNodeWithContentDescription("500 streets, not earned yet").assertExists()
         compose.onNodeWithText("59 streets to the next badge").assertExists()
         compose.onNodeWithText("2.5 km on 2 December, 34 min").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun shareIconOpensTheDialogAndAGuestIsAskedToSignIn() {
+        val stats = PeriodStats(26, 140, 3, 41.2, 18, 4, null, 441)
+        val card = ShareCard("November 2026", "November 2026: 26 new streets", 26, 3, 41.2, emptyList(), null)
+        val state = StatsUiState(loading = false, period = Period.Month, range = PeriodRange(0, 1, 0, "November 2026", "What is new this month"), stats = stats, share = card)
+        val picture = SharePicture(card.achievement, ByteArray(0))
+        var opened = 0
+        var signIn = 0
+        var share by mutableStateOf<ShareState>(ShareState.Closed)
+        compose.setContent { UnwalkedTheme { StatsScreen(state, {}, {}, share = StatsShare(share, signedIn = false, onOpen = { opened++ }, onPublish = {}, onClose = {}, onSignIn = { signIn++ })) } }
+
+        compose.onNodeWithContentDescription("Share your stats").performClick()
+        assertEquals(1, opened)
+        share = ShareState.Ready(picture)
+        compose.onNodeWithText("Sharing makes a public link, so it needs an account. Your walks stay on this phone.").assertIsDisplayed()
+        compose.onNodeWithText("Sign in to share").performClick()
+        assertEquals(1, signIn)
+    }
+
+    @Test
+    fun noShareIconWithoutStats() {
+        val state = StatsUiState(loading = false, period = Period.Month, range = PeriodRange(0, 1, 0, "November 2026", "What is new this month"), stats = PeriodStats(0, 0, 0, 0.0, 0, null, null, 0))
+        compose.setContent { UnwalkedTheme { StatsScreen(state, {}, {}, share = StatsShare(ShareState.Closed, signedIn = true, onOpen = {}, onPublish = {}, onClose = {}, onSignIn = {})) } }
+
+        compose.onNodeWithContentDescription("Share your stats").assertDoesNotExist()
     }
 }

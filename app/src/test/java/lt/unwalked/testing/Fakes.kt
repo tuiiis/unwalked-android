@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.map
 import lt.unwalked.core.error.AppError
 import lt.unwalked.core.error.Outcome
 import lt.unwalked.core.network.AreaDto
+import lt.unwalked.core.network.CreateShareRequest
 import lt.unwalked.core.network.CredentialsRequest
 import lt.unwalked.core.network.FeedbackRequest
 import lt.unwalked.core.network.GoogleLoginRequest
@@ -15,6 +16,7 @@ import lt.unwalked.core.network.PlaceDto
 import lt.unwalked.core.network.PlacesByCellsRequest
 import lt.unwalked.core.network.PopularPlaceDto
 import lt.unwalked.core.network.RegisterResponse
+import lt.unwalked.core.network.ShareDto
 import lt.unwalked.core.network.UnwalkedApi
 import lt.unwalked.core.network.WalkingRouteDto
 import lt.unwalked.core.network.WalkingRouteRequest
@@ -136,6 +138,7 @@ class FakeApi(var feedbackCode: Int = 201, var failWith: Exception? = null) : Un
     override suspend fun ensureArea(cell: String) = AreaDto(cell, "Ready")
     override suspend fun area(cell: String) = AreaDto(cell, "Ready")
     override suspend fun walkingRoute(body: WalkingRouteRequest) = WalkingRouteDto(0.0, body.waypoints)
+    override suspend fun createShare(body: CreateShareRequest) = ShareDto("id", body.achievementName, body.achievedOn, "https://example.test/s/id")
     override suspend fun submitFeedback(body: FeedbackRequest): Response<Unit> {
         failWith?.let { throw it }
         feedback += body

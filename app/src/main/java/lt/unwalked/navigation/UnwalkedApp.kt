@@ -77,6 +77,7 @@ import lt.unwalked.core.ui.map.MapPlace
 import lt.unwalked.core.ui.map.MapStop
 import lt.unwalked.core.ui.map.mapPicture
 import lt.unwalked.core.ui.motion.Motion
+import lt.unwalked.core.ui.share.shareCardJpeg
 import lt.unwalked.core.ui.theme.BackdropHolder
 import lt.unwalked.core.ui.theme.LocalBackdrop
 import lt.unwalked.core.ui.theme.LocalPalette
@@ -114,7 +115,11 @@ import lt.unwalked.feature.privacy.PRIVACY_POLICY_URL
 import lt.unwalked.feature.privacy.PrivacyActions
 import lt.unwalked.feature.privacy.PrivacyScreen
 import lt.unwalked.feature.privacy.PrivacyViewModel
+import lt.unwalked.feature.stats.SharePicture
+import lt.unwalked.feature.stats.ShareState
+import lt.unwalked.feature.stats.ShareViewModel
 import lt.unwalked.feature.stats.StatsScreen
+import lt.unwalked.feature.stats.StatsShare
 import lt.unwalked.feature.stats.StatsViewModel
 import lt.unwalked.feature.study.StudyScreen
 import lt.unwalked.feature.study.VisitQuestion
@@ -276,7 +281,17 @@ private fun MainFlow(container: AppContainer) {
                             val state by vm.state.collectAsStateWithLifecycle()
                             val context = LocalContext.current
                             val density = LocalDensity.current.density
-                            val dark = LocalPalette.current.isDark
+                            val palette = LocalPalette.current
+                            val dark = palette.isDark
+                            val shareVm = rememberViewModel { ShareViewModel(container.shares, container.errors) }
+                            val shareState by shareVm.state.collectAsStateWithLifecycle()
+                            val session by container.auth.session.collectAsStateWithLifecycle()
+                            LaunchedEffect(shareState) {
+                                val published = shareState as? ShareState.Published ?: return@LaunchedEffect
+                                shareVm.close()
+                                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "${published.name} ${published.url}")
+                                runCatching { context.startActivity(Intent.createChooser(send, "Share your stats")) }
+                            }
                             StatsScreen(
                                 state,
                                 vm::select,
@@ -286,6 +301,17 @@ private fun MainFlow(container: AppContainer) {
                                     nav.switchTab(MapHome)
                                 },
                                 fogPicture = { frame, size -> mapPicture(context, frame, size.width, size.height, density, dark) },
+                                share = StatsShare(
+                                    shareState,
+                                    signedIn = session != null,
+                                    onOpen = { state.share?.let { card -> shareVm.open { shareCardJpeg(context, card, palette)?.let { SharePicture(card.achievement, it) } } } },
+                                    onPublish = shareVm::publish,
+                                    onClose = shareVm::close,
+                                    onSignIn = {
+                                        shareVm.close()
+                                        container.choosingAccount.value = true
+                                    },
+                                ),
                             )
                         }
                         composable<Walk> {
