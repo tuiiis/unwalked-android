@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -53,17 +54,14 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -111,6 +109,7 @@ import lt.unwalked.domain.stats.City
 import lt.unwalked.domain.stats.CountryDays
 import lt.unwalked.domain.stats.CountryOutlines
 import lt.unwalked.domain.stats.FunFact
+import lt.unwalked.domain.stats.Honeycomb
 import lt.unwalked.domain.stats.Period
 import lt.unwalked.domain.stats.PeriodStats
 import lt.unwalked.domain.stats.PlaceHabits
@@ -123,7 +122,7 @@ fun StatsScreen(
     onPeriod: (Period) -> Unit,
     onOpenMap: () -> Unit,
     onOpenCity: (City) -> Unit = {},
-    fogPicture: suspend (MapFrame, IntSize) -> ImageBitmap? = { _, _ -> null },
+    areaPicture: suspend (MapFrame, IntSize) -> ImageBitmap? = { _, _ -> null },
     share: StatsShare? = null,
 ) {
     Column(
@@ -182,7 +181,7 @@ fun StatsScreen(
                         records.forEach { RecordCard(it, Modifier.weight(1f).fillMaxHeight()) }
                     }
                 }
-                FogCard(stats, state.cleared, fogPicture)
+                HoneycombCard(stats, state.honeycomb, areaPicture)
                 BadgesCard(stats, state.period)
                 AdventureCard(stats, state.longestWalkDay)
                 Text("Cities from GeoNames, CC BY 4.0", style = MaterialTheme.typography.labelSmall, color = Palette.Muted)
@@ -201,11 +200,12 @@ private fun Header(title: String, subtitle: String) {
 }
 
 @Composable
-private fun Card(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+private fun Card(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier.fillMaxWidth().softCard(MaterialTheme.shapes.large).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) { content() }
+        content = content,
+    )
 }
 
 @Composable
@@ -236,7 +236,7 @@ private fun TravelCard(travel: Travel, onOpenCity: (City) -> Unit) {
         val local = travel.homeShare
         Row(Modifier.fillMaxWidth().height(10.dp).clip(MaterialTheme.shapes.small)) {
             if (local > 0) Box(Modifier.weight(local.toFloat()).fillMaxSize().background(Palette.Accent))
-            if (local < 100) Box(Modifier.weight((100 - local).toFloat()).fillMaxSize().background(Palette.Warning))
+            if (local < 100) Box(Modifier.weight((100 - local).toFloat()).fillMaxSize().background(Palette.Route))
         }
         Text(
             when {
@@ -337,13 +337,13 @@ private fun Globe(travel: Travel, focus: City?, modifier: Modifier) {
             for (lon in -180..180 step 20) line((-90..90 step 3).map { it.toDouble() to lon.toDouble() })
             for (lat in -80..80 step 20) line((-180..180 step 3).map { lat.toDouble() to it.toDouble() })
             outlines.forEach { line(it, p.accent.copy(alpha = 0.5f), 1.dp.toPx()) }
-            travel.cities.drop(1).forEach { arc(travel.home, it.city, centre, radius, p.warning, ::project) }
+            travel.cities.drop(1).forEach { arc(travel.home, it.city, centre, radius, p.route, ::project) }
             travel.cities.forEach { stay ->
                 val (x, y, visible) = project(stay.city.lat, stay.city.lon)
                 if (!visible) return@forEach
                 val at = centre + Offset(x * radius, y * radius)
                 val dot = 3.dp.toPx() + 6.dp.toPx() * sqrt(stay.days / most)
-                val colour = if (stay.city == travel.home) p.accent else p.warning
+                val colour = if (stay.city == travel.home) p.accent else p.route
                 drawCircle(colour.copy(alpha = 0.25f), dot * 2.2f, at)
                 drawCircle(colour, dot, at)
             }
@@ -421,7 +421,7 @@ private fun PaceCard(fact: FunFact.Pace) {
                 val topLeft = Offset(stroke / 2, stroke / 2)
                 drawArc(p.panelHigh, 180f, 180f, false, topLeft, box, style = Stroke(stroke, cap = StrokeCap.Round))
                 val share = ((fact.averageKmh - GAUGE_MIN) / (GAUGE_MAX - GAUGE_MIN)).toFloat().coerceIn(0f, 1f)
-                drawArc(p.warning, 180f, 180f * share, false, topLeft, box, style = Stroke(stroke, cap = StrokeCap.Round))
+                drawArc(p.route, 180f, 180f * share, false, topLeft, box, style = Stroke(stroke, cap = StrokeCap.Round))
             }
             Column {
                 Text(String.format(Locale.US, "%.1f km/h", fact.averageKmh), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
@@ -494,7 +494,7 @@ private fun PlacesCard(habits: PlaceHabits) {
 }
 
 private fun colour(group: CategoryGroup, p: PaletteColors): Color = when (group) {
-    CategoryGroup.Food -> p.warning
+    CategoryGroup.Food -> p.food
     CategoryGroup.Nature -> p.nature
     CategoryGroup.Culture -> p.culture
     CategoryGroup.Shops -> p.accent
@@ -529,7 +529,7 @@ private fun RecordCard(fact: FunFact, modifier: Modifier) {
     }
     Column(modifier.softCard(MaterialTheme.shapes.large).padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Icon(icon, contentDescription = null, tint = Palette.Warning, modifier = Modifier.size(36.dp))
+            Icon(icon, contentDescription = null, tint = Palette.Route, modifier = Modifier.size(36.dp))
             Text(number, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
         }
         Caption(caption)
@@ -537,28 +537,33 @@ private fun RecordCard(fact: FunFact, modifier: Modifier) {
 }
 
 @Composable
-private fun FogCard(stats: PeriodStats, cleared: List<LatLon>, picture: suspend (MapFrame, IntSize) -> ImageBitmap?) {
+private fun HoneycombCard(stats: PeriodStats, honeycomb: Honeycomb?, picture: suspend (MapFrame, IntSize) -> ImageBitmap?) {
     val p = LocalPalette.current
     var size by remember { mutableStateOf(IntSize.Zero) }
-    val inset = with(LocalDensity.current) { FOG_INSET_DP.dp.toPx() }
-    val frame = remember(cleared, size) { if (cleared.isEmpty() || size == IntSize.Zero) null else MapFrame(cleared, size.width.toFloat(), size.height.toFloat(), inset) }
+    val inset = with(LocalDensity.current) { HEX_INSET_DP.dp.toPx() }
+    val frame = remember(honeycomb, size) { honeycomb?.takeIf { size != IntSize.Zero }?.let { comb -> MapFrame(comb.walked.flatMap { it.outline }, size.width.toFloat(), size.height.toFloat(), inset) } }
+    val empty = remember(frame) { Path().apply { frame?.let { at -> honeycomb?.empty?.forEach { hexagon(it, at) } } } }
+    val walked = remember(frame) { frame?.let { at -> honeycomb?.walked?.map { hex -> Path().apply { hexagon(hex.outline, at) } to hex.weight } }.orEmpty() }
     val map by produceState<ImageBitmap?>(null, frame, p.isDark) { value = frame?.let { picture(it, size) } }
     Card {
-        Title("${stats.exploredPercent}% of your area is out of the fog")
-        Caption(listOfNotNull("Clear streets are the ones you walked", stats.exploredDelta?.takeIf { it != 0 }?.let { if (it > 0) "up $it% this period" else "down ${-it}% this period" }).joinToString(", "))
-        Box(Modifier.fillMaxWidth().aspectRatio(1.1f).clip(MaterialTheme.shapes.medium).background(p.background).onSizeChanged { size = it }) {
-            Canvas(Modifier.fillMaxSize().graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).semantics { contentDescription = "Map of your area under fog, clear where you walked" }) {
-                frame ?: return@Canvas
-                val reach = frame.pixels(CLEAR_METRES).coerceAtLeast(CLEAR_MIN_DP.dp.toPx())
-                val spots = cleared.map(frame::place)
-                drawRect((if (p.isDark) p.background else p.outline).copy(alpha = FOG_ALPHA))
-                spots.forEach { drawCircle(Brush.radialGradient(0f to Color.Black, 0.3f to Color.Black, 1f to Color.Transparent, center = it, radius = reach), reach, it, blendMode = BlendMode.DstOut) }
-                spots.forEach { drawCircle(Brush.radialGradient(listOf(p.accent.copy(alpha = if (p.isDark) CLEAR_TINT_DARK else CLEAR_TINT_LIGHT), Color.Transparent), it, reach), reach, it, blendMode = BlendMode.DstOver) }
-                map?.let { drawImage(it, dstSize = IntSize(this.size.width.toInt(), this.size.height.toInt()), blendMode = BlendMode.DstOver) }
+        Title("${stats.exploredPercent}% of your area is explored")
+        Caption(listOfNotNull(stats.exploredDelta?.takeIf { it != 0 }?.let { if (it > 0) "Up $it% this period" else "Down ${-it}% this period" }, "Stronger colour means more walks").joinToString("\n"))
+        Canvas(Modifier.fillMaxWidth().aspectRatio(1.1f).clip(MaterialTheme.shapes.medium).background(p.background).onSizeChanged { size = it }.semantics { contentDescription = "Map of your area in cells, filled where you walked" }) {
+            map?.let { drawImage(it, dstSize = IntSize(this.size.width.toInt(), this.size.height.toInt())) }
+            drawRect(p.background.copy(alpha = HEX_VEIL))
+            drawPath(empty, p.line.copy(alpha = HEX_EMPTY_EDGE), style = Stroke(1.dp.toPx()))
+            walked.forEach { (hex, weight) ->
+                drawPath(hex, p.accent.copy(alpha = HEX_FILL_MIN + (HEX_FILL_MAX - HEX_FILL_MIN) * weight))
+                drawPath(hex, p.background, style = Stroke(1.dp.toPx()))
             }
-            Text("© OpenStreetMap, OpenFreeMap", style = MaterialTheme.typography.labelSmall, color = p.foreground, modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp))
         }
+        Text("© OpenStreetMap, OpenFreeMap", style = MaterialTheme.typography.labelSmall, color = p.muted, modifier = Modifier.align(Alignment.End))
     }
+}
+
+private fun Path.hexagon(outline: List<LatLon>, frame: MapFrame) {
+    outline.forEachIndexed { index, point -> frame.place(point).let { if (index == 0) moveTo(it.x, it.y) else lineTo(it.x, it.y) } }
+    close()
 }
 
 @Composable
@@ -644,12 +649,11 @@ private fun duration(minutes: Int) = if (minutes < 60) "$minutes min" else "${mi
 
 private val BADGES = listOf(100, 500, 1000, 2500, 5000, 10_000, 25_000, 50_000)
 private const val SHOWN_BADGES = 4
-private const val FOG_INSET_DP = 16
-private const val FOG_ALPHA = 0.62f
-private const val CLEAR_METRES = 75.0
-private const val CLEAR_MIN_DP = 3
-private const val CLEAR_TINT_DARK = 0.5f
-private const val CLEAR_TINT_LIGHT = 0.15f
+private const val HEX_INSET_DP = 16
+private const val HEX_VEIL = 0.45f
+private const val HEX_EMPTY_EDGE = 0.45f
+private const val HEX_FILL_MIN = 0.3f
+private const val HEX_FILL_MAX = 0.9f
 private const val MIN_SPAN = 1e-5
 private const val MAX_LABELS = 5
 private const val GLOBE_FILL = 0.8f

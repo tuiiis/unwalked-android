@@ -16,6 +16,8 @@ import lt.unwalked.domain.share.ShareCard
 import lt.unwalked.domain.stats.City
 import lt.unwalked.domain.stats.CityDays
 import lt.unwalked.domain.stats.CountryDays
+import lt.unwalked.domain.stats.Hex
+import lt.unwalked.domain.stats.Honeycomb
 import lt.unwalked.domain.stats.Period
 import lt.unwalked.domain.stats.PeriodRange
 import lt.unwalked.domain.stats.PeriodStats
@@ -66,14 +68,14 @@ class StatsScreenTest {
     }
 
     @Test
-    fun fogBadgesAndTheLongestWalkReplaceThePlainRows() {
+    fun honeycombBadgesAndTheLongestWalkReplaceThePlainRows() {
         val path = listOf(LatLon(54.69, 25.28), LatLon(54.70, 25.29), LatLon(54.69, 25.30))
         val stats = PeriodStats(26, 140, 3, 41.2, 18, 4, Walk(0, 2.5, 34 * 60_000L), 441, longestPath = path)
-        val state = StatsUiState(loading = false, period = Period.Month, range = PeriodRange(0, 1, 0, "November 2026", "What is new this month"), stats = stats, longestWalkDay = "2 December", cleared = path)
+        val state = StatsUiState(loading = false, period = Period.Month, range = PeriodRange(0, 1, 0, "November 2026", "What is new this month"), stats = stats, longestWalkDay = "2 December", honeycomb = Honeycomb(listOf(Hex(path, 1f)), emptyList()))
         compose.setContent { UnwalkedTheme { StatsScreen(state, {}, {}) } }
 
-        compose.onNodeWithText("18% of your area is out of the fog").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Clear streets are the ones you walked, up 4% this period").assertExists()
+        compose.onNodeWithText("18% of your area is explored").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Up 4% this period\nStronger colour means more walks").assertExists()
         compose.onNodeWithContentDescription("100 streets, earned").assertExists()
         compose.onNodeWithContentDescription("500 streets, not earned yet").assertExists()
         compose.onNodeWithText("59 streets to the next badge").assertExists()

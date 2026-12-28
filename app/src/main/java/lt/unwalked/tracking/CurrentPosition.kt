@@ -26,7 +26,7 @@ class CurrentPosition(private val context: Context, private val lastRecorded: su
             }.getOrNull()
             if (fix != null) return HabitualPoint(fix.latitude, fix.longitude)
         }
-        return lastRecorded()
+        return quick()
     }
 
     @SuppressLint("MissingPermission")

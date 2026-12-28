@@ -7,16 +7,15 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.TextStyle
 import java.util.Locale
-import kotlin.math.ln
 import lt.unwalked.domain.route.LatLon
 import lt.unwalked.domain.stats.CellVisit
 import lt.unwalked.domain.stats.DayBand
 import lt.unwalked.domain.stats.FunFact
+import lt.unwalked.domain.stats.Hex
+import lt.unwalked.domain.stats.Honeycomb
 import lt.unwalked.domain.stats.PeriodRange
 import lt.unwalked.domain.stats.PeriodStats
 import lt.unwalked.domain.stats.Travel
-
-data class ShareHex(val outline: List<LatLon>, val weight: Float)
 
 data class ShareCountry(val code: String, val name: String)
 
@@ -28,7 +27,7 @@ sealed interface ShareCard {
         override val achievement get() = named(title, String.format(Locale.US, "%d new %s, %.0f km walked", area.newStreets, plural(area.newStreets, "street"), area.walkedKm))
     }
 
-    data class Area(override val title: String, val newStreets: Int, val newPlaces: Int, val walkedKm: Double, val hexes: List<ShareHex>) : ShareCard {
+    data class Area(override val title: String, val newStreets: Int, val newPlaces: Int, val walkedKm: Double, val hexes: List<Hex>) : ShareCard {
         override val achievement get() = named(title, "$newStreets new ${plural(newStreets, "street")}")
     }
 
@@ -99,12 +98,7 @@ class ShareCards(private val h3: H3Core, private val zone: ZoneId = ZoneId.syste
     }
 
     fun area(range: PeriodRange, stats: PeriodStats, local: List<CellVisit>): ShareCard.Area {
-        val visits = local
-            .filter { it.lastSeen >= range.start && it.firstSeen <= range.end }
-            .groupingBy { h3.cellToParent(it.cell, HEX_RESOLUTION) }
-            .fold(0) { passes, visit -> passes + visit.passes }
-        val most = visits.values.maxOrNull() ?: 0
-        val hexes = visits.map { (hex, passes) -> ShareHex(h3.cellToBoundary(hex).map { LatLon(it.lat, it.lng) }, weight(passes, most)) }
+        val hexes = Honeycomb.hexes(h3, local.filter { it.lastSeen >= range.start && it.firstSeen <= range.end }, HEX_RESOLUTION)
         return ShareCard.Area(range.title, stats.newCells, stats.newPlaces, stats.walkedKm, hexes)
     }
 
@@ -120,7 +114,5 @@ class ShareCards(private val h3: H3Core, private val zone: ZoneId = ZoneId.syste
     companion object {
         const val HEX_RESOLUTION = 9
         private const val MINUTE = 60_000L
-
-        fun weight(passes: Int, most: Int): Float = if (most <= 1) 1f else (ln(passes.toDouble()) / ln(most.toDouble())).toFloat().coerceIn(0f, 1f)
     }
 }

@@ -95,8 +95,8 @@ private fun poster(card: ShareCard, ink: Ink): Poster = when (card) {
     is ShareCard.Area, is ShareCard.Summary -> error("Cards with hexagons are drawn on the map")
 
     is ShareCard.Explored -> Poster(
-        "of your usual area is out of the fog",
-        listOfNotNull(card.delta?.takeIf { it != 0 }?.let { if (it > 0) "Up $it% this period." else "Down ${-it}% this period." }, "Clear streets are the ones you walked.").joinToString(" "),
+        "of your usual area is explored",
+        card.delta?.takeIf { it != 0 }?.let { if (it > 0) "Up $it% this period" else "Down ${-it}% this period" },
     ) { canvas, area -> drawRing(canvas, area, card.percent, ink) }
 
     is ShareCard.Journeys -> Poster(

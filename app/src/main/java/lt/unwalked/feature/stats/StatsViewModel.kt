@@ -19,10 +19,10 @@ import lt.unwalked.core.error.Outcome
 import lt.unwalked.data.history.HistoryRepository
 import lt.unwalked.data.places.PlacesRepository
 import lt.unwalked.data.settings.Preferences
-import lt.unwalked.domain.route.LatLon
 import lt.unwalked.domain.share.ShareCard
 import lt.unwalked.domain.share.ShareCards
 import lt.unwalked.domain.stats.FavouritePlaces
+import lt.unwalked.domain.stats.Honeycomb
 import lt.unwalked.domain.stats.Period
 import lt.unwalked.domain.stats.PeriodRange
 import lt.unwalked.domain.stats.PeriodStats
@@ -38,7 +38,7 @@ data class StatsUiState(
     val stats: PeriodStats? = null,
     val longestWalkDay: String? = null,
     val places: PlaceHabits? = null,
-    val cleared: List<LatLon> = emptyList(),
+    val honeycomb: Honeycomb? = null,
     val shares: List<ShareCard> = emptyList(),
 )
 
@@ -67,7 +67,7 @@ class StatsViewModel(
             range = range,
             stats = stats,
             longestWalkDay = stats.longestWalk?.let { StatsCalculator.dayLabel(it.start, zone) },
-            cleared = h3?.let { grid -> local.filter { it.firstSeen <= range.end }.map { visit -> grid.cellToLatLng(visit.cell).let { LatLon(it.lat, it.lng) } } }.orEmpty(),
+            honeycomb = h3?.let { grid -> Honeycomb.of(grid, local.filter { it.firstSeen <= range.end }) },
             shares = cards?.takeUnless { stats.isEmpty }?.cards(range, stats, local).orEmpty(),
         )
     }.flowOn(Dispatchers.Default)

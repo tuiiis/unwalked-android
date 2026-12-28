@@ -300,7 +300,7 @@ private fun MainFlow(container: AppContainer) {
                                     container.mapFocus.value = LatLon(city.lat, city.lon)
                                     nav.switchTab(MapHome)
                                 },
-                                fogPicture = { frame, size -> mapPicture(context, frame, size.width, size.height, density, dark) },
+                                areaPicture = { frame, size -> mapPicture(context, frame, size.width, size.height, density, dark) },
                                 share = StatsShare(
                                     shareState,
                                     signedIn = session != null,

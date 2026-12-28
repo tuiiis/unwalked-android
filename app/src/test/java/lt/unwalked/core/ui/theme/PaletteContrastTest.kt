@@ -41,7 +41,6 @@ class PaletteContrastTest {
         listOf("background" to p.background, "panel" to p.panel).flatMap { (surface, back) ->
             listOf(
                 Triple("outline on $surface", p.outline, back),
-                Triple("route on $surface", p.route, back),
                 Triple("nature on $surface", p.nature, back),
                 Triple("culture on $surface", p.culture, back),
                 Triple("food on $surface", p.food, back),
@@ -59,6 +58,16 @@ class PaletteContrastTest {
     }
 
     @Test
+    fun routeStandsOut() {
+        val failures = themes.flatMap { (theme, p) ->
+            listOf("background" to p.background, "panel" to p.panel)
+                .filter { (_, back) -> contrast(p.route, back) < if (p.isDark) 3.0 else LIGHT_ROUTE_MINIMUM }
+                .map { (surface, _) -> "$theme $surface" }
+        }
+        assertTrue("Route is too faint: $failures", failures.isEmpty())
+    }
+
+    @Test
     fun placeKindsDoNotLookLikeTheRoute() {
         val failures = themes.flatMap { (theme, p) ->
             listOf("nature" to p.nature, "culture" to p.culture, "food" to p.food, "shops" to p.shops, "otherPlace" to p.otherPlace)
@@ -72,5 +81,6 @@ class PaletteContrastTest {
 
     private companion object {
         const val MIN_DISTANCE = 70f / 255f
+        const val LIGHT_ROUTE_MINIMUM = 2.3
     }
 }

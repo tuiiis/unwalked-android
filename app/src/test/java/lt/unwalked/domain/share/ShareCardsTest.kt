@@ -11,6 +11,7 @@ import lt.unwalked.domain.stats.CityDays
 import lt.unwalked.domain.stats.CountryDays
 import lt.unwalked.domain.stats.DayBand
 import lt.unwalked.domain.stats.FunFact
+import lt.unwalked.domain.stats.Honeycomb
 import lt.unwalked.domain.stats.Landmark
 import lt.unwalked.domain.stats.PeriodRange
 import lt.unwalked.domain.stats.PeriodStats
@@ -61,8 +62,8 @@ class ShareCardsTest {
 
         val weights = card.hexes.map { it.weight }.sorted()
         assertEquals(listOf(0f, 1f), weights)
-        assertEquals(0.5f, ShareCards.weight(7, 49), 1e-6f)
-        assertEquals(1f, ShareCards.weight(1, 1))
+        assertEquals(0.5f, Honeycomb.weight(7, 49), 1e-6f)
+        assertEquals(1f, Honeycomb.weight(1, 1))
     }
 
     @Test

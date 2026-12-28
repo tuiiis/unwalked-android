@@ -202,7 +202,7 @@ fun HeatMap(
                     currentOnPlaceClick(hit?.getNumberProperty(PLACE_ID)?.toLong())
                     hit != null
                 }
-                val markerColor = Expression.color(palette.warning.toArgb())
+                val markerColor = Expression.color(palette.route.toArgb())
                 ready.addLayer(dotBloom("$MARKER-bloom", MARKER, markerColor, Expression.literal(24f)))
                 ready.addLayer(dotCore(MARKER, MARKER, markerColor, Expression.literal(7f)))
                 val positionColor = Expression.color(palette.accent.toArgb())
