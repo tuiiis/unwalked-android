@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -194,9 +195,9 @@ private fun Interests(chosen: Set<Interest>, onToggle: (Interest) -> Unit) {
     Title("What should we look for?")
     Text("Pick any, or none. You can change this later.", style = MaterialTheme.typography.bodyMedium, color = Palette.Muted)
     Interest.entries.chunked(2).forEach { row ->
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             row.forEach {
-                SoftChoice(it.label, it in chosen, Role.Checkbox, it.group.icon(), Modifier.weight(1f).testTag("introInterest-${it.name}"), LocalPalette.current.colorOf(it.group)) { onToggle(it) }
+                SoftChoice(it.label, it in chosen, Role.Checkbox, it.group.icon(), Modifier.weight(1f).fillMaxHeight().testTag("introInterest-${it.name}"), LocalPalette.current.colorOf(it.group), Alignment.Start) { onToggle(it) }
             }
         }
     }

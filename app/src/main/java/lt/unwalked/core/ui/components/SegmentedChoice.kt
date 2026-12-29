@@ -43,7 +43,16 @@ fun <T> SegmentedChoice(
 }
 
 @Composable
-fun SoftChoice(text: String, chosen: Boolean, role: Role, icon: ImageVector?, modifier: Modifier = Modifier, iconTint: Color = LocalContentColor.current, onClick: () -> Unit) {
+fun SoftChoice(
+    text: String,
+    chosen: Boolean,
+    role: Role,
+    icon: ImageVector?,
+    modifier: Modifier = Modifier,
+    iconTint: Color = LocalContentColor.current,
+    alignment: Alignment.Horizontal = Alignment.CenterHorizontally,
+    onClick: () -> Unit,
+) {
     val fill by animateColorAsState(if (chosen) Palette.Accent.copy(alpha = 0.24f) else Palette.Outline.copy(alpha = 0.16f), tween(Motion.MEDIUM), label = "choice")
     Row(
         modifier
@@ -52,11 +61,11 @@ fun SoftChoice(text: String, chosen: Boolean, role: Role, icon: ImageVector?, mo
             .background(fill)
             .selectable(chosen, role = role, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, alignment),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         icon?.let { Icon(it, contentDescription = null, tint = iconTint, modifier = Modifier.size(20.dp)) }
-        Text(text, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+        Text(text, style = MaterialTheme.typography.labelMedium, textAlign = if (alignment == Alignment.Start) TextAlign.Start else TextAlign.Center)
     }
 }
 
