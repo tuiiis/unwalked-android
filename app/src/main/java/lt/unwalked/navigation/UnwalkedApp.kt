@@ -108,6 +108,7 @@ import lt.unwalked.feature.discover.PlacePreviewScreen
 import lt.unwalked.feature.interests.InterestsScreen
 import lt.unwalked.feature.intro.IntroActions
 import lt.unwalked.feature.intro.IntroScreen
+import lt.unwalked.feature.map.KeepRecordingDialog
 import lt.unwalked.feature.map.MapActions
 import lt.unwalked.feature.map.MapScreen
 import lt.unwalked.feature.map.MapViewModel
@@ -547,6 +548,17 @@ private fun MapRoute(container: AppContainer, nav: NavHostController, calculator
     }
     LaunchedEffect(recording) {
         if (recording && Permissions.hasLocation(context)) LocationService.start(context)
+    }
+    val alwaysAsked by container.preferences.alwaysAsked.collectAsStateWithLifecycle()
+    val always = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    if (recording && !alwaysAsked && Permissions.hasLocation(context) && !Permissions.hasAlways(context)) {
+        KeepRecordingDialog(
+            onContinue = {
+                container.preferences.setAlwaysAsked(true)
+                always.launch(Permissions.ALWAYS)
+            },
+            onLater = { container.preferences.setAlwaysAsked(true) },
+        )
     }
     val focus by container.mapFocus.collectAsStateWithLifecycle()
     LaunchedEffect(state.streaks) {
