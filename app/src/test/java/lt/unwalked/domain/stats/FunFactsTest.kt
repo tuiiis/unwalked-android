@@ -46,7 +46,7 @@ class FunFactsTest {
             CellVisit(99, 0, at("2026-11-13", 12), at("2026-11-13", 12))
         val best = FunFacts.of(emptyList(), cells, zone).filterIsInstance<FunFact.BestDay>().single()
         assertEquals(LocalDate.parse("2026-11-12"), best.date)
-        assertEquals(6, best.newStreets)
+        assertEquals(6, best.newCells)
     }
 
     @Test

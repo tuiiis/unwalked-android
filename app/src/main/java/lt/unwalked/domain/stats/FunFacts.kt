@@ -11,7 +11,7 @@ sealed interface FunFact {
     data class TimeOfDay(val band: DayBand, val share: Int, val byHour: List<Double>) : FunFact
     data class FavouriteDay(val day: DayOfWeek, val share: Int, val byWeekday: List<Double>) : FunFact
     data class Streak(val days: Int) : FunFact
-    data class BestDay(val date: LocalDate, val newStreets: Int) : FunFact
+    data class BestDay(val date: LocalDate, val newCells: Int) : FunFact
     data class Pace(val averageKmh: Double, val fastestKmh: Double, val fastestKm: Double) : FunFact
 }
 
@@ -71,7 +71,7 @@ object FunFacts {
     private fun bestDay(newCells: List<CellVisit>, zone: ZoneId): FunFact.BestDay? =
         newCells.groupBy { Instant.ofEpochMilli(it.firstSeen).atZone(zone).toLocalDate() }
             .maxByOrNull { it.value.size }
-            ?.takeIf { it.value.size >= MIN_NEW_STREETS }
+            ?.takeIf { it.value.size >= MIN_NEW_CELLS }
             ?.let { FunFact.BestDay(it.key, it.value.size) }
 
     private fun longestStreak(walks: List<Walk>, zone: ZoneId): Int {
@@ -93,5 +93,5 @@ object FunFacts {
     private const val MIN_PACE_HOURS = 0.15
     private const val HOURS = 24
     private const val MIN_STREAK = 2
-    private const val MIN_NEW_STREETS = 5
+    private const val MIN_NEW_CELLS = 5
 }

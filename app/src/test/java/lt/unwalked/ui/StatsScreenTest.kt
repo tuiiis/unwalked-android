@@ -76,9 +76,9 @@ class StatsScreenTest {
 
         compose.onNodeWithText("18% of your area is explored").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Up 4% this period\nStronger colour means more walks").assertExists()
-        compose.onNodeWithContentDescription("100 streets, earned").assertExists()
-        compose.onNodeWithContentDescription("500 streets, not earned yet").assertExists()
-        compose.onNodeWithText("59 streets to the next badge").assertExists()
+        compose.onNodeWithContentDescription("5 km of streets, earned").assertExists()
+        compose.onNodeWithContentDescription("20 km of streets, not earned yet").assertExists()
+        compose.onNodeWithText("3.7 km to the 20 km badge").assertExists()
         compose.onNodeWithText("2.5 km on 2 December, 34 min").performScrollTo().assertIsDisplayed()
     }
 

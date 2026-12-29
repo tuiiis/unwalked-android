@@ -37,6 +37,7 @@ import lt.unwalked.domain.stats.CellVisit
 import lt.unwalked.domain.stats.Period
 import lt.unwalked.domain.stats.Periods
 import lt.unwalked.domain.stats.StatsCalculator
+import lt.unwalked.domain.stats.StreetLength
 import lt.unwalked.domain.tracking.Streak
 import lt.unwalked.domain.validation.WalkLength
 import lt.unwalked.tracking.RecordingStatus
@@ -195,7 +196,7 @@ class MapViewModel(
         val explored = calculator.explored(all)
         return MapSummary(
             headline = "You explored $explored% of your usual area",
-            detail = "$title · ${shown.size} streets · $newThisMonth new this month",
+            detail = "$title · ${StreetLength.about(shown.size)} of streets · ${StreetLength.about(newThisMonth)} new this month",
             explored = explored,
         )
     }

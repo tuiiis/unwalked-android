@@ -15,6 +15,7 @@ import lt.unwalked.domain.stats.Hex
 import lt.unwalked.domain.stats.Honeycomb
 import lt.unwalked.domain.stats.PeriodRange
 import lt.unwalked.domain.stats.PeriodStats
+import lt.unwalked.domain.stats.StreetLength
 import lt.unwalked.domain.stats.Travel
 
 data class ShareCountry(val code: String, val name: String)
@@ -24,11 +25,11 @@ sealed interface ShareCard {
     val achievement: String
 
     data class Summary(override val title: String, val area: Area, val highlights: List<ShareCard>) : ShareCard {
-        override val achievement get() = named(title, String.format(Locale.US, "%d new %s, %.0f km walked", area.newStreets, plural(area.newStreets, "street"), area.walkedKm))
+        override val achievement get() = named(title, String.format(Locale.US, "%s of new streets, %.0f km walked", StreetLength.about(area.newCells), area.walkedKm))
     }
 
-    data class Area(override val title: String, val newStreets: Int, val newPlaces: Int, val walkedKm: Double, val hexes: List<Hex>) : ShareCard {
-        override val achievement get() = named(title, "$newStreets new ${plural(newStreets, "street")}")
+    data class Area(override val title: String, val newCells: Int, val newPlaces: Int, val walkedKm: Double, val hexes: List<Hex>) : ShareCard {
+        override val achievement get() = named(title, "${StreetLength.about(newCells)} of new streets")
     }
 
     data class Explored(override val title: String, val percent: Int, val delta: Int?) : ShareCard {
@@ -47,8 +48,8 @@ sealed interface ShareCard {
         override val achievement get() = named(title, String.format(Locale.US, "a %.1f km walk", kilometres))
     }
 
-    data class BestDay(override val title: String, val date: LocalDate, val newStreets: Int) : ShareCard {
-        override val achievement get() = named(title, "$newStreets new streets on ${date.dayOfMonth} ${date.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)}")
+    data class BestDay(override val title: String, val date: LocalDate, val newCells: Int) : ShareCard {
+        override val achievement get() = named(title, "${StreetLength.about(newCells)} of new streets on ${date.dayOfMonth} ${date.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)}")
     }
 
     data class Streak(override val title: String, val days: Int) : ShareCard {
@@ -88,7 +89,7 @@ class ShareCards(private val h3: H3Core, private val zone: ZoneId = ZoneId.syste
             stats.longestWalk?.takeIf { stats.longestPath.size > 1 }?.let { walk ->
                 ShareCard.Adventure(title, walk.kilometres, Instant.ofEpochMilli(walk.start).atZone(zone).toLocalDate(), ((walk.end - walk.start) / MINUTE).toInt(), stats.longestPath)
             },
-            facts.filterIsInstance<FunFact.BestDay>().firstOrNull()?.let { ShareCard.BestDay(title, it.date, it.newStreets) },
+            facts.filterIsInstance<FunFact.BestDay>().firstOrNull()?.let { ShareCard.BestDay(title, it.date, it.newCells) },
             facts.filterIsInstance<FunFact.Streak>().firstOrNull()?.let { ShareCard.Streak(title, it.days) },
             rhythm,
             facts.filterIsInstance<FunFact.Pace>().firstOrNull()?.let { ShareCard.Pace(title, it.averageKmh, it.fastestKmh, it.fastestKm) },

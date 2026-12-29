@@ -68,8 +68,8 @@ class ShareCardsTest {
 
     @Test
     fun achievementNamesThePeriodAndFitsTheServerLimit() {
-        assertEquals("December 2026: 42 new streets", cards.area(range, stats, emptyList()).achievement)
-        assertEquals("Year 2026: 1 new street", ShareCard.Area("Year 2026", 1, 0, 0.0, emptyList()).achievement)
+        assertEquals("December 2026: ~1.6 km of new streets", cards.area(range, stats, emptyList()).achievement)
+        assertEquals("Year 2026: ~0.0 km of new streets", ShareCard.Area("Year 2026", 1, 0, 0.0, emptyList()).achievement)
         assertTrue(ShareCard.Streak("x".repeat(100), 5).achievement.length <= ShareCard.MAX_NAME)
     }
 
@@ -102,13 +102,13 @@ class ShareCardsTest {
 
         assertEquals(
             listOf(
-                "December 2026: 42 new streets, 13 km walked",
-                "December 2026: 42 new streets",
+                "December 2026: ~1.6 km of new streets, 13 km walked",
+                "December 2026: ~1.6 km of new streets",
                 "December 2026: 18% of my area explored",
                 "December 2026: 2 cities, 2 countries",
                 "December 2026: 612 km on foot",
                 "December 2026: a 14.2 km walk",
-                "December 2026: 48 new streets on 3 May",
+                "December 2026: ~1.8 km of new streets on 3 May",
                 "December 2026: 12 days in a row",
                 "December 2026: Evening wanderer",
                 "December 2026: 5.3 km/h on average",

@@ -33,6 +33,7 @@ import lt.unwalked.core.ui.map.mapPicture
 import lt.unwalked.core.ui.theme.PaletteColors
 import lt.unwalked.domain.route.LatLon
 import lt.unwalked.domain.share.ShareCard
+import lt.unwalked.domain.stats.StreetLength
 
 suspend fun shareCardJpeg(context: Context, card: ShareCard, palette: PaletteColors): ByteArray? {
     val font = runCatching { ResourcesCompat.getFont(context, R.font.nunito) }.getOrNull() ?: Typeface.DEFAULT
@@ -119,7 +120,7 @@ private fun poster(card: ShareCard, ink: Ink): Poster = when (card) {
     ) { canvas, area -> drawPath(canvas, area, card.path, ink) }
 
     is ShareCard.BestDay -> Poster(
-        "${card.newStreets} new streets in one day",
+        "${StreetLength.about(card.newCells)} of new streets in one day",
         "${card.date.dayOfMonth} ${card.date.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)} ${card.date.year}, your best day",
     ) { canvas, area -> drawCalendar(canvas, area, card, ink) }
 
@@ -347,7 +348,7 @@ private fun drawSummary(canvas: Canvas, card: ShareCard.Summary, frame: MapFrame
 private fun tiles(card: ShareCard.Summary): List<Pair<String, String>> {
     val area = card.area
     val tiles = mutableListOf(
-        area.newStreets.toString() to "new ${ShareCard.plural(area.newStreets, "street")}",
+        StreetLength.about(area.newCells) to "of new streets",
         area.newPlaces.toString() to "new ${ShareCard.plural(area.newPlaces, "place")}",
         String.format(Locale.US, "%.0f km", area.walkedKm) to "walked",
     )
@@ -356,7 +357,7 @@ private fun tiles(card: ShareCard.Summary): List<Pair<String, String>> {
             is ShareCard.Explored -> tiles += "${highlight.percent}%" to "of your area explored"
             is ShareCard.Journeys -> tiles += highlight.cities.size.toString() to "${ShareCard.plural(highlight.cities.size, "city", "cities")} in ${highlight.countries.size} ${ShareCard.plural(highlight.countries.size, "country", "countries")}"
             is ShareCard.Adventure -> tiles += String.format(Locale.US, "%.1f km", highlight.kilometres) to "longest walk"
-            is ShareCard.BestDay -> tiles += highlight.newStreets.toString() to "streets on ${highlight.date.dayOfMonth} ${highlight.date.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)}"
+            is ShareCard.BestDay -> tiles += StreetLength.about(highlight.newCells) to "new streets on ${highlight.date.dayOfMonth} ${highlight.date.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)}"
             is ShareCard.Streak -> tiles += highlight.days.toString() to "days in a row"
             is ShareCard.Pace -> tiles += String.format(Locale.US, "%.1f", highlight.averageKmh) to "km/h on average"
             else -> Unit
@@ -371,7 +372,7 @@ private fun drawArea(canvas: Canvas, card: ShareCard.Area, frame: MapFrame?, bas
     canvas.drawText(card.title, MARGIN, top + TITLE_SIZE * 0.4f, ink.text(TITLE_SIZE, ink.foreground, bold = true))
     canvas.drawText("Unwalked", WIDTH - MARGIN, top + TITLE_SIZE * 0.4f, ink.text(LABEL_SIZE, ink.muted, bold = true, align = Paint.Align.RIGHT))
     val stats = listOf(
-        card.newStreets.toString() to "new streets",
+        StreetLength.about(card.newCells) to "new streets",
         card.newPlaces.toString() to "new places",
         String.format(Locale.US, "%.0f km", card.walkedKm) to "walked",
     )

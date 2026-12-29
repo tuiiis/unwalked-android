@@ -83,7 +83,7 @@ class ScreenshotTest {
     @Test
     fun mapWithHistory() = capture("03-map") {
         MapScreen(
-            MapUiState(loading = false, period = Period.Year, summary = MapSummary("You explored 38% of your usual area", "Year 2026 · 412 streets · 26 new this month"), hasHistory = true, recording = RecordingStatus.Healthy),
+            MapUiState(loading = false, period = Period.Year, summary = MapSummary("You explored 38% of your usual area", "Year 2026 · ~15 km of streets · ~1.0 km new this month"), hasHistory = true, recording = RecordingStatus.Healthy),
             MapActions(),
             map = fakeMap,
         )
@@ -92,7 +92,7 @@ class ScreenshotTest {
     @Test
     fun mapRecordingStopped() = capture("04-map-stopped") {
         MapScreen(
-            MapUiState(loading = false, summary = MapSummary("You explored 38% of your usual area", "Year 2026 · 412 streets · 26 new this month"), hasHistory = true, recording = RecordingStatus.Stopped(25, true)),
+            MapUiState(loading = false, summary = MapSummary("You explored 38% of your usual area", "Year 2026 · ~15 km of streets · ~1.0 km new this month"), hasHistory = true, recording = RecordingStatus.Stopped(25, true)),
             MapActions(),
             map = fakeMap,
         )
@@ -116,17 +116,17 @@ class ScreenshotTest {
             recommendation(3, "Tymo market", "farmers_market", CategoryGroup.Shops, 2, Hook.AroundTheCorner),
             recommendation(4, "Cat Cafe", "cafe", CategoryGroup.Food, 3, Hook.JustBeyond),
         )
-        MapScreen(MapUiState(loading = false, hasHistory = true, summary = MapSummary("You explored 38% of your usual area", "Year 2026 · 412 streets · 26 new this month"), recording = RecordingStatus.Healthy), MapActions(), DiscoverUiState(content = DiscoverContent.Ready(items, 4)), map = fakeMap)
+        MapScreen(MapUiState(loading = false, hasHistory = true, summary = MapSummary("You explored 38% of your usual area", "Year 2026 · ~15 km of streets · ~1.0 km new this month"), recording = RecordingStatus.Healthy), MapActions(), DiscoverUiState(content = DiscoverContent.Ready(items, 4)), map = fakeMap)
     }
 
     @Test
     fun discoverLoading() = capture("08-discover-loading") {
-        MapScreen(MapUiState(loading = false, hasHistory = true, summary = MapSummary("You explored 38% of your usual area", "Year 2026 · 412 streets · 26 new this month"), recording = RecordingStatus.Healthy), MapActions(), DiscoverUiState(), map = fakeMap)
+        MapScreen(MapUiState(loading = false, hasHistory = true, summary = MapSummary("You explored 38% of your usual area", "Year 2026 · ~15 km of streets · ~1.0 km new this month"), recording = RecordingStatus.Healthy), MapActions(), DiscoverUiState(), map = fakeMap)
     }
 
     @Test
     fun discoverFailed() = capture("09-discover-failed") {
-        MapScreen(MapUiState(loading = false, hasHistory = true, summary = MapSummary("You explored 38% of your usual area", "Year 2026 · 412 streets · 26 new this month"), recording = RecordingStatus.Healthy), MapActions(), DiscoverUiState(content = DiscoverContent.Failed("No connection to the server. Check the internet and try again.")), map = fakeMap)
+        MapScreen(MapUiState(loading = false, hasHistory = true, summary = MapSummary("You explored 38% of your usual area", "Year 2026 · ~15 km of streets · ~1.0 km new this month"), recording = RecordingStatus.Healthy), MapActions(), DiscoverUiState(content = DiscoverContent.Failed("No connection to the server. Check the internet and try again.")), map = fakeMap)
     }
 
     @Test

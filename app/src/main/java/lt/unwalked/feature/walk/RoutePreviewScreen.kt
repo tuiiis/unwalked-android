@@ -72,6 +72,7 @@ import lt.unwalked.domain.recommendation.CategoryNames
 import lt.unwalked.domain.recommendation.PlaceCandidate
 import lt.unwalked.domain.route.GoogleMapsLink
 import lt.unwalked.domain.route.WalkRoute
+import lt.unwalked.domain.stats.StreetLength
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -267,7 +268,7 @@ private fun SelectedPlace(place: PlaceCandidate, photo: suspend (PlaceCandidate)
 @Composable
 private fun RouteTiles(route: WalkRoute) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        StatTile(route.newCells.toString(), "new streets", Modifier.weight(1f), SoftIcons.Streets, iconBeside = true)
+        StatTile(StreetLength.text(route.newKilometres), "new streets", Modifier.weight(1.4f), SoftIcons.Streets, iconBeside = true)
         StatTile(route.newPlaces.toString(), if (route.newPlaces == 1) "new place" else "new places", Modifier.weight(1f), SoftIcons.Place, iconBeside = true)
         StatTile("${route.unknownPercent}%", "unwalked", Modifier.weight(1f), SoftIcons.Share, iconBeside = true)
     }

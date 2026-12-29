@@ -113,6 +113,7 @@ import lt.unwalked.domain.stats.Honeycomb
 import lt.unwalked.domain.stats.Period
 import lt.unwalked.domain.stats.PeriodStats
 import lt.unwalked.domain.stats.PlaceHabits
+import lt.unwalked.domain.stats.StreetLength
 import lt.unwalked.domain.stats.Travel
 import lt.unwalked.feature.map.label
 
@@ -165,7 +166,7 @@ fun StatsScreen(
             else -> {
                 Header(range.title, range.subtitle)
                 Row(Modifier.fillMaxWidth().softCard(MaterialTheme.shapes.large).padding(horizontal = 20.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StatTile(stats.newCells.toString(), "new streets", Modifier.weight(1f), SoftIcons.Streets)
+                    StatTile(StreetLength.about(stats.newCells), "new streets", Modifier.weight(1.3f), SoftIcons.Streets)
                     StatTile(stats.newPlaces.toString(), "new places", Modifier.weight(1f), SoftIcons.Place)
                     StatTile(String.format(Locale.US, "%.0f km", stats.walkedKm), "walked", Modifier.weight(1f), SoftIcons.Walk)
                 }
@@ -523,7 +524,7 @@ private fun Bars(values: List<Double>, highlight: (Int) -> Boolean, modifier: Mo
 @Composable
 private fun RecordCard(fact: FunFact, modifier: Modifier) {
     val (icon: ImageVector, number: String, caption: String) = when (fact) {
-        is FunFact.BestDay -> Triple(Icons.Outlined.AutoAwesome, fact.newStreets.toString(), "new streets on ${fact.date.dayOfMonth} ${fact.date.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)}, your best day")
+        is FunFact.BestDay -> Triple(Icons.Outlined.AutoAwesome, StreetLength.about(fact.newCells), "of new streets on ${fact.date.dayOfMonth} ${fact.date.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)}, your best day")
         is FunFact.Streak -> Triple(Icons.Outlined.LocalFireDepartment, fact.days.toString(), "days in a row with a walk")
         else -> return
     }
@@ -569,28 +570,29 @@ private fun Path.hexagon(outline: List<LatLon>, frame: MapFrame) {
 @Composable
 private fun BadgesCard(stats: PeriodStats, period: Period) {
     val p = LocalPalette.current
-    val next = BADGES.firstOrNull { it > stats.totalCells }
+    val total = StreetLength.kilometres(stats.totalCells)
+    val next = BADGES.firstOrNull { it > total }
     val shown = (next?.let(BADGES::indexOf) ?: BADGES.lastIndex).let { last -> BADGES.slice(maxOf(0, last - SHOWN_BADGES + 1)..maxOf(last, SHOWN_BADGES - 1)) }
     Card {
         Title("Street collector")
-        Caption(if (period == Period.AllTime || stats.totalCells == stats.visitedCells) "${streets(stats.totalCells)} visited" else "${streets(stats.totalCells)} in total, ${stats.visitedCells} in this period")
+        Caption(if (period == Period.AllTime || stats.totalCells == stats.visitedCells) "About ${StreetLength.text(total)} of streets walked" else "About ${StreetLength.text(total)} of streets in total, ${StreetLength.text(StreetLength.kilometres(stats.visitedCells))} in this period")
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             shown.forEach { badge ->
-                val earned = stats.totalCells >= badge
+                val earned = total >= badge
                 Box(
                     Modifier
                         .weight(1f)
                         .aspectRatio(1f)
                         .clip(CircleShape)
                         .background(if (earned) Brush.linearGradient(p.button) else Brush.linearGradient(listOf(p.panelHigh, p.panelHigh)))
-                        .clearAndSetSemantics { contentDescription = "$badge streets, ${if (earned) "earned" else "not earned yet"}" },
+                        .clearAndSetSemantics { contentDescription = "$badge km of streets, ${if (earned) "earned" else "not earned yet"}" },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(if (badge >= 10_000) "${badge / 1000}k" else "$badge", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = if (earned) p.onAccent else p.muted, maxLines = 1, softWrap = false)
+                    Text("$badge", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = if (earned) p.onAccent else p.muted, maxLines = 1, softWrap = false)
                 }
             }
         }
-        Text(next?.let { "${streets(it - stats.totalCells)} to the next badge" } ?: "All badges earned", style = MaterialTheme.typography.bodyMedium)
+        Text(next?.let { "${StreetLength.text(it - total)} to the $it km badge" } ?: "All badges earned", style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -643,11 +645,9 @@ private fun fitted(points: List<LatLon>, size: Size, inset: Float): (LatLon) -> 
     }
 }
 
-private fun streets(count: Int) = if (count == 1) "1 street" else "$count streets"
-
 private fun duration(minutes: Int) = if (minutes < 60) "$minutes min" else "${minutes / 60} h" + if (minutes % 60 > 0) " ${minutes % 60} min" else ""
 
-private val BADGES = listOf(100, 500, 1000, 2500, 5000, 10_000, 25_000, 50_000)
+private val BADGES = listOf(5, 20, 50, 100, 200, 500, 1000, 2000)
 private const val SHOWN_BADGES = 4
 private const val HEX_INSET_DP = 16
 private const val HEX_VEIL = 0.45f

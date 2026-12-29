@@ -95,7 +95,7 @@ class RouteViewModel(
                         val path = if (keepSpurs) routed.value.path else Spurs.trim(routed.value.path)
                         describe(path, routed.value.metres - (Spurs.length(routed.value.path) - Spurs.length(path)), visited, nearby)
                     }
-                    Timber.i("Route for %.1f km: %.0f m, %d new streets, %d places", request.kilometres, route.metres, route.newCells, route.places.size)
+                    Timber.i("Route for %.1f km: %.0f m, %.1f km of new streets, %d places", request.kilometres, route.metres, route.newKilometres, route.places.size)
                     if (target == null && !fits(route.metres)) RouteUiState.Closest(route) else RouteUiState.Ready(route)
                 }
 

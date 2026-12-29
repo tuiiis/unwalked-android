@@ -14,6 +14,8 @@ data class WalkRoute(
     val stops: List<PlaceCandidate> = emptyList(),
     val reached: Int = 0,
 ) {
+    val newKilometres: Double get() = metres / 1000 * unknownPercent / 100
+
     val title: String
         get() {
             val km = "%.1f".format(java.util.Locale.US, metres / 1000)
