@@ -64,7 +64,7 @@ fun <T> ChipRow(
                         .padding(horizontal = 4.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(label(option), style = MaterialTheme.typography.labelMedium, color = Palette.Foreground, maxLines = 1, softWrap = false)
+                    FittedText(label(option), MaterialTheme.typography.labelMedium.copy(color = Palette.Foreground))
                 }
             }
         }

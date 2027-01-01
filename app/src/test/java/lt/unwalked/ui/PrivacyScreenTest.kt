@@ -5,18 +5,21 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.espresso.Espresso
 import lt.unwalked.core.ui.theme.UnwalkedTheme
+import lt.unwalked.data.share.SharedLink
 import lt.unwalked.feature.privacy.LongTask
 import lt.unwalked.feature.privacy.PrivacyActions
 import lt.unwalked.feature.privacy.PrivacyScreen
 import lt.unwalked.feature.privacy.PrivacyUiState
 import lt.unwalked.feature.privacy.TimelineExportSteps
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -94,6 +97,32 @@ class PrivacyScreenTest {
         compose.onNodeWithTag("deleteAccount").performScrollTo().performClick()
         compose.onNodeWithTag("confirmDeleteAccount").performClick()
         assertEquals(1, deleted)
+    }
+
+    @Test
+    fun aSharedLinkIsDeletedOnlyAfterConfirmation() {
+        val link = SharedLink("1", "Past 12 months: ~100 km of new streets", "2027-01-01")
+        val deleted = mutableListOf<SharedLink>()
+        compose.setContent { UnwalkedTheme { PrivacyScreen(PrivacyUiState(sharedLinks = listOf(link)), online = true, PrivacyActions(onDeleteLink = { deleted += it })) } }
+
+        compose.onNodeWithTag("sharedLinks").performScrollTo().performClick()
+        compose.onNodeWithText("1 January 2027").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Delete ${link.name}").performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        assertTrue(deleted.isEmpty())
+        compose.onNodeWithContentDescription("Delete ${link.name}").performClick()
+        compose.onNodeWithTag("confirmDeleteLink").performClick()
+        assertEquals(listOf(link), deleted)
+    }
+
+    @Test
+    fun aSharedLinkCannotBeDeletedOffline() {
+        val link = SharedLink("1", "Past month: ~20 km of new streets", "2027-01-01")
+        compose.setContent { UnwalkedTheme { PrivacyScreen(PrivacyUiState(sharedLinks = listOf(link)), online = false, PrivacyActions()) } }
+
+        compose.onNodeWithTag("sharedLinks").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Delete ${link.name}").assertIsNotEnabled()
+        compose.onNodeWithText("Deleting a link needs an internet connection.").assertIsDisplayed()
     }
 
     @Test

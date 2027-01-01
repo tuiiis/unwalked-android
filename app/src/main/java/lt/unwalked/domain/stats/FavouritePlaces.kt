@@ -4,7 +4,7 @@ import lt.unwalked.domain.recommendation.CategoryGroup
 import lt.unwalked.domain.recommendation.PlaceCandidate
 import lt.unwalked.domain.tracking.GeoMath
 
-data class FavouritePlace(val name: String, val category: String, val group: CategoryGroup, val visits: Int)
+data class FavouritePlace(val id: Long, val lat: Double, val lon: Double, val name: String, val category: String, val group: CategoryGroup, val visits: Int)
 
 data class PlaceHabits(val favourites: List<FavouritePlace>, val types: List<Pair<CategoryGroup, Int>>)
 
@@ -25,7 +25,7 @@ object FavouritePlaces {
                 .filter { it.second <= NEAR_METRES }
                 .minByOrNull { it.second }
                 ?.first
-                ?.let { FavouritePlace(it.name, it.category, CategoryGroup.of(it.category), visits) }
+                ?.let { FavouritePlace(it.id, it.lat, it.lon, it.name, it.category, CategoryGroup.of(it.category), visits) }
         }
         val favourites = named.groupBy { it.name }.map { (_, same) -> same.first().copy(visits = same.sumOf { it.visits }) }.sortedByDescending { it.visits }.take(MAX_FAVOURITES)
         val types = named.groupBy { it.group }.map { (group, list) -> group to list.sumOf { it.visits } }.sortedByDescending { it.second }

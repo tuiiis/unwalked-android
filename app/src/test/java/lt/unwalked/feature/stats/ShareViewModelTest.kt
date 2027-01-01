@@ -6,6 +6,7 @@ import lt.unwalked.core.error.AppError
 import lt.unwalked.core.error.ErrorReporter
 import lt.unwalked.core.error.Outcome
 import lt.unwalked.data.share.ShareRepository
+import lt.unwalked.data.share.SharedLink
 import lt.unwalked.testing.MainDispatcherRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -107,5 +108,7 @@ class ShareViewModelTest {
             calls += Triple(name, on, jpeg.size)
             return answer
         }
+
+        override suspend fun delete(link: SharedLink): Outcome<Unit> = Outcome.Success(Unit)
     }
 }

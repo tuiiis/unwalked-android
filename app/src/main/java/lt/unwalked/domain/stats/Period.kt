@@ -14,51 +14,34 @@ object Periods {
     fun range(period: Period, nowMillis: Long, zone: ZoneId, firstDataMillis: Long?): PeriodRange {
         val today = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
         return when (period) {
-            Period.Month -> {
-                val first = today.withDayOfMonth(1)
-                PeriodRange(
-                    start = startOf(first, zone),
-                    end = nowMillis,
-                    previousStart = startOf(first.minusMonths(1), zone),
-                    title = "${first.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)} ${first.year}",
-                    subtitle = "What is new this month",
-                )
-            }
+            Period.Month -> lastMonths(1, "Past month", today, nowMillis, zone)
 
-            Period.Quarter -> {
-                val first = today.withMonth((today.monthValue - 1) / 3 * 3 + 1).withDayOfMonth(1)
-                PeriodRange(
-                    start = startOf(first, zone),
-                    end = nowMillis,
-                    previousStart = startOf(first.minusMonths(3), zone),
-                    title = "Q${(first.monthValue - 1) / 3 + 1} ${first.year}",
-                    subtitle = "What is new this quarter",
-                )
-            }
+            Period.Quarter -> lastMonths(3, "Past 3 months", today, nowMillis, zone)
 
-            Period.Year -> {
-                val first = today.withDayOfYear(1)
-                PeriodRange(
-                    start = startOf(first, zone),
-                    end = nowMillis,
-                    previousStart = startOf(first.minusYears(1), zone),
-                    title = "Year ${first.year}",
-                    subtitle = "What is new this year",
-                )
-            }
+            Period.Year -> lastMonths(12, "Past 12 months", today, nowMillis, zone)
 
-            Period.AllTime -> {
-                val since = firstDataMillis?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
-                PeriodRange(
-                    start = 0L,
-                    end = nowMillis,
-                    previousStart = null,
-                    title = "All time",
-                    subtitle = since?.let { "Since ${it.dayOfMonth} ${it.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)} ${it.year}" } ?: "No walks recorded yet",
-                )
-            }
+            Period.AllTime -> PeriodRange(
+                start = 0L,
+                end = nowMillis,
+                previousStart = null,
+                title = "All time",
+                subtitle = firstDataMillis?.let { since(Instant.ofEpochMilli(it).atZone(zone).toLocalDate()) } ?: "No walks recorded yet",
+            )
         }
     }
+
+    private fun lastMonths(months: Long, title: String, today: LocalDate, nowMillis: Long, zone: ZoneId): PeriodRange {
+        val first = today.minusMonths(months)
+        return PeriodRange(
+            start = startOf(first, zone),
+            end = nowMillis,
+            previousStart = startOf(first.minusMonths(months), zone),
+            title = title,
+            subtitle = since(first),
+        )
+    }
+
+    private fun since(date: LocalDate): String = "Since ${date.dayOfMonth} ${date.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)} ${date.year}"
 
     private fun startOf(date: LocalDate, zone: ZoneId): Long = date.atStartOfDay(zone).toInstant().toEpochMilli()
 }

@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -60,8 +61,13 @@ fun StatTile(value: String, label: String, modifier: Modifier = Modifier, icon: 
 private fun StatValue(value: String) {
     AnimatedContent(value, transitionSpec = { Motion.counter(initialState.leadingNumber(), targetState.leadingNumber()) }, label = "stat") { shown ->
         val style = MaterialTheme.typography.headlineMedium.copy(fontFeatureSettings = "tnum")
-        Text(shown, style = style, maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(minFontSize = MIN_STAT_SIZE, maxFontSize = style.fontSize))
+        FittedText(shown, style)
     }
+}
+
+@Composable
+fun FittedText(text: String, style: TextStyle) {
+    Text(text, style = style, maxLines = 1, softWrap = false, autoSize = TextAutoSize.StepBased(minFontSize = MIN_STAT_SIZE, maxFontSize = style.fontSize))
 }
 
 @Composable
@@ -112,4 +118,4 @@ fun MessageState(
 }
 
 private fun String.leadingNumber(): Double = takeWhile { it.isDigit() || it == '.' }.toDoubleOrNull() ?: 0.0
-private val MIN_STAT_SIZE = 16.sp
+private val MIN_STAT_SIZE = 10.sp

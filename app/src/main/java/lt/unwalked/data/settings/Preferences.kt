@@ -6,6 +6,8 @@ import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import lt.unwalked.data.share.SharedLink
+import lt.unwalked.data.share.SharedLinks
 import lt.unwalked.domain.recommendation.Interest
 import lt.unwalked.domain.stats.Period
 import lt.unwalked.domain.validation.WalkLength
@@ -29,6 +31,7 @@ class Preferences(context: Context, suffix: String = "") {
     private val mutableInterests = MutableStateFlow(
         prefs.getStringSet(INTERESTS, emptySet()).orEmpty().mapNotNull(Interest::stored).toSet(),
     )
+    private val mutableSharedLinks = MutableStateFlow(SharedLinks.read(prefs.getString(SHARED_LINKS, null)))
 
     val studyConsent: StateFlow<Boolean> = mutableStudyConsent.asStateFlow()
     val retention: StateFlow<Retention> = mutableRetention.asStateFlow()
@@ -38,6 +41,7 @@ class Preferences(context: Context, suffix: String = "") {
     val foundSomethingNew: StateFlow<Boolean> = mutableFoundSomethingNew.asStateFlow()
     val interests: StateFlow<Set<Interest>> = mutableInterests.asStateFlow()
     val period: StateFlow<Period> = mutablePeriod.asStateFlow()
+    val sharedLinks: StateFlow<List<SharedLink>> = mutableSharedLinks.asStateFlow()
     val interestsAsked: Boolean get() = prefs.getBoolean(INTERESTS_ASKED, false)
 
     val usualWalkKm: Double get() = prefs.getFloat(USUAL_WALK, WalkLength.DEFAULT_KM.toFloat()).toDouble()
@@ -49,6 +53,8 @@ class Preferences(context: Context, suffix: String = "") {
     fun setInterests(value: Set<Interest>) = save(mutableInterests, value) { putStringSet(INTERESTS, it.map(Interest::name).toSet()).putBoolean(INTERESTS_ASKED, true) }
     fun setPeriod(value: Period) = save(mutablePeriod, value) { putString(PERIOD, it.name) }
     fun setRetention(value: Retention) = save(mutableRetention, value) { putString(RETENTION, it.name) }
+    fun addSharedLink(link: SharedLink) = setSharedLinks(listOf(link) + sharedLinks.value)
+    fun removeSharedLink(link: SharedLink) = setSharedLinks(sharedLinks.value.filterNot { it.id == link.id })
     fun snoozeReminderUntil(millis: Long) = save(mutableSnoozedUntil, millis) { putLong(SNOOZE, it) }
     fun setUsualWalkKm(value: Double) = prefs.edit { putFloat(USUAL_WALK, value.toFloat()) }
     fun skipInterests() = prefs.edit { putBoolean(INTERESTS_ASKED, true) }
@@ -63,7 +69,10 @@ class Preferences(context: Context, suffix: String = "") {
         mutableFoundSomethingNew.value = false
         mutableInterests.value = emptySet()
         mutablePeriod.value = Period.Year
+        mutableSharedLinks.value = emptyList()
     }
+
+    private fun setSharedLinks(links: List<SharedLink>) = save(mutableSharedLinks, links) { putString(SHARED_LINKS, SharedLinks.write(it)) }
 
     private fun <T> save(flow: MutableStateFlow<T>, value: T, write: SharedPreferences.Editor.(T) -> Unit) {
         prefs.edit { write(value) }
@@ -81,5 +90,6 @@ class Preferences(context: Context, suffix: String = "") {
         const val USUAL_WALK = "usual_walk_km"
         const val INTERESTS_ASKED = "interests_asked"
         const val PERIOD = "period"
+        const val SHARED_LINKS = "shared_links"
     }
 }

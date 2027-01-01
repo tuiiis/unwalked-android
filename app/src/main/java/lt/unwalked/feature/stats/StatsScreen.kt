@@ -5,8 +5,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -68,6 +71,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -90,6 +94,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import lt.unwalked.core.ui.components.ChipRow
+import lt.unwalked.core.ui.components.FittedText
 import lt.unwalked.core.ui.components.LocalBottomBar
 import lt.unwalked.core.ui.components.MessageState
 import lt.unwalked.core.ui.components.SkeletonBlock
@@ -108,6 +113,7 @@ import lt.unwalked.domain.route.LatLon
 import lt.unwalked.domain.stats.City
 import lt.unwalked.domain.stats.CountryDays
 import lt.unwalked.domain.stats.CountryOutlines
+import lt.unwalked.domain.stats.FavouritePlace
 import lt.unwalked.domain.stats.FunFact
 import lt.unwalked.domain.stats.Honeycomb
 import lt.unwalked.domain.stats.Period
@@ -115,6 +121,8 @@ import lt.unwalked.domain.stats.PeriodStats
 import lt.unwalked.domain.stats.PlaceHabits
 import lt.unwalked.domain.stats.StreetLength
 import lt.unwalked.domain.stats.Travel
+import lt.unwalked.domain.stats.Walk
+import lt.unwalked.domain.stats.WalkFilter
 import lt.unwalked.feature.map.label
 
 @Composable
@@ -123,6 +131,8 @@ fun StatsScreen(
     onPeriod: (Period) -> Unit,
     onOpenMap: () -> Unit,
     onOpenCity: (City) -> Unit = {},
+    onOpenPlace: (FavouritePlace) -> Unit = {},
+    onOpenWalks: (String, WalkFilter) -> Unit = { _, _ -> },
     areaPicture: suspend (MapFrame, IntSize) -> ImageBitmap? = { _, _ -> null },
     share: StatsShare? = null,
 ) {
@@ -173,9 +183,9 @@ fun StatsScreen(
                 stats.travel?.let { TravelCard(it, onOpenCity) }
                 stats.facts.filterIsInstance<FunFact.Distance>().firstOrNull()?.let { DistanceCard(it) }
                 stats.facts.filterIsInstance<FunFact.Pace>().firstOrNull()?.let { PaceCard(it) }
-                stats.facts.filterIsInstance<FunFact.TimeOfDay>().firstOrNull()?.let { TimeOfDayCard(it) }
-                stats.facts.filterIsInstance<FunFact.FavouriteDay>().firstOrNull()?.let { WeekCard(it) }
-                state.places?.takeIf { it.favourites.isNotEmpty() }?.let { PlacesCard(it) }
+                stats.facts.filterIsInstance<FunFact.TimeOfDay>().firstOrNull()?.let { fact -> TimeOfDayCard(fact) { hours -> onOpenWalks("Walks from ${hours.first}:00 to ${hours.last + 1}:00", WalkFilter(range.start, range.end, hours = hours)) } }
+                stats.facts.filterIsInstance<FunFact.FavouriteDay>().firstOrNull()?.let { fact -> WeekCard(fact) { day -> onOpenWalks("${day.fullName()}s", WalkFilter(range.start, range.end, weekday = day)) } }
+                state.places?.takeIf { it.favourites.isNotEmpty() }?.let { PlacesCard(it, onOpenPlace) }
                 val records = stats.facts.filter { it is FunFact.BestDay || it is FunFact.Streak }
                 if (records.isNotEmpty()) {
                     Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -184,7 +194,7 @@ fun StatsScreen(
                 }
                 HoneycombCard(stats, state.honeycomb, areaPicture)
                 BadgesCard(stats, state.period)
-                AdventureCard(stats, state.longestWalkDay)
+                AdventureCard(stats, state.longestWalkDay) { walk -> onOpenWalks("Your longest adventure", WalkFilter(walk.start, walk.end)) }
                 Text("Cities from GeoNames, CC BY 4.0", style = MaterialTheme.typography.labelSmall, color = Palette.Muted)
             }
         }
@@ -201,17 +211,19 @@ private fun Header(title: String, subtitle: String) {
 }
 
 @Composable
-private fun Card(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+private fun Card(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    val shape = MaterialTheme.shapes.large
+    val tap = onClick?.let { Modifier.clip(shape).clickable(onClickLabel = SHOW_ON_MAP, role = Role.Button, onClick = it) } ?: Modifier
     Column(
-        modifier.fillMaxWidth().softCard(MaterialTheme.shapes.large).padding(20.dp),
+        modifier.fillMaxWidth().softCard(shape).then(tap).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         content = content,
     )
 }
 
 @Composable
-private fun Title(text: String, colour: Color = Palette.Foreground) {
-    Text(text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = colour)
+private fun Title(text: String, colour: Color = Palette.Foreground, modifier: Modifier = Modifier) {
+    Text(text, modifier = modifier, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, color = colour)
 }
 
 @Composable
@@ -434,31 +446,62 @@ private fun PaceCard(fact: FunFact.Pace) {
 }
 
 @Composable
-private fun TimeOfDayCard(fact: FunFact.TimeOfDay) {
+private fun TimeOfDayCard(fact: FunFact.TimeOfDay, onPart: (IntRange) -> Unit) {
     Card {
         Title(fact.band.title, Palette.Warning)
         Text("${fact.share}% of your distance ${fact.band.phrase}", style = MaterialTheme.typography.bodyMedium)
-        Bars(fact.byHour, highlight = { fact.band.contains(it) }, Modifier.fillMaxWidth().height(56.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            listOf("0", "6", "12", "18", "24").forEach { Text(it, style = MaterialTheme.typography.labelSmall, color = Palette.Muted) }
+        Box {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Bars(fact.byHour, highlight = { fact.band.contains(it) }, Modifier.fillMaxWidth().height(56.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    listOf("0", "6", "12", "18", "24").forEach { Text(it, style = MaterialTheme.typography.labelSmall, color = Palette.Muted) }
+                }
+            }
+            Slots(WalkFilter.dayParts, { hours -> hours.sumOf { fact.byHour[it] } }, { "${it.first}:00 to ${it.last + 1}:00" }, onPart)
         }
+        Caption("Tap a part of the day to see its walks")
     }
 }
 
 @Composable
-private fun WeekCard(fact: FunFact.FavouriteDay) {
+private fun WeekCard(fact: FunFact.FavouriteDay, onDay: (DayOfWeek) -> Unit) {
     Card {
-        Text("${fact.day.getDisplayName(TextStyle.FULL, Locale.ENGLISH)} is your walking day", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text("${fact.day.fullName()} is your walking day", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Caption("${fact.share}% of the distance")
-        Bars(fact.byWeekday, highlight = { it == fact.day.value - 1 }, Modifier.fillMaxWidth().height(64.dp))
-        Row(Modifier.fillMaxWidth()) {
-            DayOfWeek.entries.forEach { Text(it.getDisplayName(TextStyle.NARROW, Locale.ENGLISH), style = MaterialTheme.typography.labelSmall, color = Palette.Muted, textAlign = TextAlign.Center, modifier = Modifier.weight(1f)) }
+        Box {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Bars(fact.byWeekday, highlight = { it == fact.day.value - 1 }, Modifier.fillMaxWidth().height(64.dp))
+                Row(Modifier.fillMaxWidth()) {
+                    DayOfWeek.entries.forEach { Text(it.getDisplayName(TextStyle.NARROW, Locale.ENGLISH), style = MaterialTheme.typography.labelSmall, color = Palette.Muted, textAlign = TextAlign.Center, modifier = Modifier.weight(1f)) }
+                }
+            }
+            Slots(DayOfWeek.entries, { fact.byWeekday[it.value - 1] }, { it.fullName() }, onDay)
         }
+        Caption("Tap a day to see its walks")
     }
 }
 
 @Composable
-private fun PlacesCard(habits: PlaceHabits) {
+private fun <T> BoxScope.Slots(options: List<T>, kilometres: (T) -> Double, label: (T) -> String, onClick: (T) -> Unit) {
+    Row(Modifier.matchParentSize()) {
+        options.forEach { option ->
+            val walked = kilometres(option)
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(MaterialTheme.shapes.small)
+                    .clickable(enabled = walked > 0, onClickLabel = SHOW_ON_MAP, role = Role.Button) { onClick(option) }
+                    .semantics { contentDescription = "${label(option)}, ${StreetLength.text(walked)}" },
+            )
+        }
+    }
+}
+
+private fun DayOfWeek.fullName(): String = getDisplayName(TextStyle.FULL, Locale.ENGLISH)
+
+@Composable
+private fun PlacesCard(habits: PlaceHabits, onOpen: (FavouritePlace) -> Unit) {
     val p = LocalPalette.current
     Card {
         Title("Your spots")
@@ -482,13 +525,18 @@ private fun PlacesCard(habits: PlaceHabits) {
             }
         }
         habits.favourites.forEachIndexed { i, place ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.small).clickable(onClickLabel = SHOW_ON_MAP, role = Role.Button) { onOpen(place) }.heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 Text("${i + 1}", style = MaterialTheme.typography.titleMedium, color = colour(place.group, p), modifier = Modifier.width(20.dp))
                 Column(Modifier.weight(1f)) {
                     Text(place.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Caption(place.group.label)
                 }
                 Text("${place.visits}×", style = MaterialTheme.typography.labelLarge, color = Palette.Muted)
+                Icon(SoftIcons.Next, contentDescription = null, tint = Palette.Muted, modifier = Modifier.size(18.dp))
             }
         }
     }
@@ -524,14 +572,14 @@ private fun Bars(values: List<Double>, highlight: (Int) -> Boolean, modifier: Mo
 @Composable
 private fun RecordCard(fact: FunFact, modifier: Modifier) {
     val (icon: ImageVector, number: String, caption: String) = when (fact) {
-        is FunFact.BestDay -> Triple(Icons.Outlined.AutoAwesome, StreetLength.about(fact.newCells), "of new streets on ${fact.date.dayOfMonth} ${fact.date.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)}, your best day")
+        is FunFact.BestDay -> StreetLength.rounded(fact.newCells).let { (length, unit) -> Triple(Icons.Outlined.AutoAwesome, length, "$unit of new streets on ${fact.date.dayOfMonth} ${fact.date.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH)}, your best day") }
         is FunFact.Streak -> Triple(Icons.Outlined.LocalFireDepartment, fact.days.toString(), "days in a row with a walk")
         else -> return
     }
     Column(modifier.softCard(MaterialTheme.shapes.large).padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Icon(icon, contentDescription = null, tint = Palette.Route, modifier = Modifier.size(36.dp))
-            Text(number, style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+            FittedText(number, MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.SemiBold))
         }
         Caption(caption)
     }
@@ -588,7 +636,7 @@ private fun BadgesCard(stats: PeriodStats, period: Period) {
                         .clearAndSetSemantics { contentDescription = "$badge km of streets, ${if (earned) "earned" else "not earned yet"}" },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("$badge", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = if (earned) p.onAccent else p.muted, maxLines = 1, softWrap = false)
+                    FittedText("$badge", MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, color = if (earned) p.onAccent else p.muted))
                 }
             }
         }
@@ -597,11 +645,14 @@ private fun BadgesCard(stats: PeriodStats, period: Period) {
 }
 
 @Composable
-private fun AdventureCard(stats: PeriodStats, day: String?) {
+private fun AdventureCard(stats: PeriodStats, day: String?, onOpen: (Walk) -> Unit) {
     val p = LocalPalette.current
     val walk = stats.longestWalk
-    Card {
-        Title("Your longest adventure")
+    Card(onClick = walk?.let { { onOpen(it) } }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Title("Your longest adventure", modifier = Modifier.weight(1f))
+            if (walk != null) Icon(SoftIcons.Next, contentDescription = null, tint = Palette.Muted, modifier = Modifier.size(18.dp))
+        }
         if (walk == null) {
             Caption("No walks longer than 300 m yet")
         } else {
@@ -645,10 +696,11 @@ private fun fitted(points: List<LatLon>, size: Size, inset: Float): (LatLon) -> 
     }
 }
 
-private fun duration(minutes: Int) = if (minutes < 60) "$minutes min" else "${minutes / 60} h" + if (minutes % 60 > 0) " ${minutes % 60} min" else ""
+internal fun duration(minutes: Int) = if (minutes < 60) "$minutes min" else "${minutes / 60} h" + if (minutes % 60 > 0) " ${minutes % 60} min" else ""
 
 private val BADGES = listOf(5, 20, 50, 100, 200, 500, 1000, 2000)
 private const val SHOWN_BADGES = 4
+private const val SHOW_ON_MAP = "Show on the map"
 private const val HEX_INSET_DP = 16
 private const val HEX_VEIL = 0.45f
 private const val HEX_EMPTY_EDGE = 0.45f

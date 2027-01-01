@@ -22,8 +22,8 @@ android {
         applicationId = "lt.unwalked"
         minSdk = 26
         targetSdk = 36
-        versionCode = 13
-        versionName = "0.8.3"
+        versionCode = 14
+        versionName = "0.8.4"
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
         buildConfigField("String", "MAPILLARY_TOKEN", "\"$mapillaryToken\"")
         buildConfigField("String", "GOOGLE_CLIENT_ID", "\"$googleClientId\"")

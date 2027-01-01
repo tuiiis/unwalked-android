@@ -192,11 +192,11 @@ class MapViewModel(
     private fun summary(all: List<CellVisit>, shown: List<CellVisit>, title: String): MapSummary? {
         if (all.isEmpty()) return null
         val monthStart = Periods.range(Period.Month, now(), zone, null).start
-        val newThisMonth = all.count { it.firstSeen >= monthStart }
+        val newInPastMonth = all.count { it.firstSeen >= monthStart }
         val explored = calculator.explored(all)
         return MapSummary(
             headline = "You explored $explored% of your usual area",
-            detail = "$title · ${StreetLength.about(shown.size)} of streets · ${StreetLength.about(newThisMonth)} new this month",
+            detail = "$title · ${StreetLength.about(shown.size)} of streets · ${StreetLength.about(newInPastMonth)} new in the past month",
             explored = explored,
         )
     }

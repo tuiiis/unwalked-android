@@ -24,6 +24,7 @@ class FavouritePlacesTest {
         )
         val habits = FavouritePlaces.pick(listOf(1L to 5, 2L to 2, 3L to 4), places) { centres.getValue(it) }
         assertEquals(listOf("Caffeine", "Bernardine Garden"), habits.favourites.map { it.name })
+        assertEquals(listOf(1L to 54.68722, 3L to 54.69002), habits.favourites.map { it.id to it.lat })
         assertEquals(listOf(CategoryGroup.Food to 5, CategoryGroup.Nature to 2), habits.types)
     }
 }

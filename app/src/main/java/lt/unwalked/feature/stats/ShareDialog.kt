@@ -12,7 +12,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -51,15 +53,20 @@ fun ShareDialog(share: StatsShare) {
         onDismissRequest = share.onClose,
         title = { Text("Share your stats") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 HorizontalPager(pager, pageSpacing = 12.dp, userScrollEnabled = !open.publishing, modifier = Modifier.fillMaxWidth().testTag("sharePager")) { page ->
                     SharePage(open.pictures[page], page in open.failed)
                 }
                 if (open.count > 1) Dots(open.count, pager.currentPage)
                 Text(
-                    if (share.signedIn) "Anyone with the link can see this picture." else "Sharing makes a public link, so it needs an account. Your walks stay on this phone.",
+                    if (share.signedIn) "Anyone with the link can see this picture, even without the app." else "Sign in to get a link your friends can open. Your walks stay on this phone.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = Palette.Muted,
+                )
+                Text(
+                    "Heads up: a map can show where you live. That's personal, so share it only with people you trust.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Palette.Alert,
                 )
                 open.error?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Palette.Danger) }
             }

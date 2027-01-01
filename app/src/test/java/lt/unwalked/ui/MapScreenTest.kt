@@ -39,7 +39,7 @@ class MapScreenTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private val summary = MapSummary("You explored 38% of your usual area", "Year 2026 · ~15 km of streets · ~1.0 km new this month")
+    private val summary = MapSummary("You explored 38% of your usual area", "Past 12 months · ~15 km of streets · ~1.0 km new in the past month")
 
     private fun show(state: MapUiState) = compose.setContent { UnwalkedTheme { MapScreen(state, MapActions()) { modifier -> Box(modifier) } } }
 

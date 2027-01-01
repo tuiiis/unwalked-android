@@ -74,12 +74,13 @@ Navigation Compose with type-safe routes (`navigation/Routes.kt`).
 |---|---|---|
 | `SignIn`, `Register` | Sign-in and registration forms | none |
 | `MapHome` | Heat map with the current position, period menu, recording banner, and a sheet with the summary and the list of places with search and filters | none |
-| `Stats` | Stats for a month, a quarter, a year or all time | none |
+| `Stats` | Stats for the past month, 3 months, 12 months or all time | none |
+| `WalksPreview` | Walks behind a number in Stats on the map: a weekday, an hour, a trip or the longest walk | `title`, `period`, `from`, `to`, `weekday`, `firstHour` |
 | `Walk` | Form for a walk of a set length | none |
 | `RoutePreview` | Built route on the map with its numbers | `kilometres`, `shape`, `preference`, optional destination `toLat`, `toLon` |
 | `Interests` | Topics the user likes, asked once after sign-in and from Data and privacy | none |
 | `PlacePreview` | One place on the map with its photo and a route to it | `id`, `name`, `category`, `reason`, `lat`, `lon` |
-| `Privacy` | Data and privacy settings, export, delete history, delete account, privacy policy, sign out | none |
+| `Privacy` | Data and privacy settings, export, shared links, delete history, delete account, privacy policy, sign out | none |
 
 Map, Stats and Walk are bottom tabs. Switching tabs clears the back stack above the start screen, so Back from any tab returns to the map. The map stays at the bottom of the stack, so its ViewModel and the selected period survive the switch. Back from a place preview returns to the map with the list as it was.
 

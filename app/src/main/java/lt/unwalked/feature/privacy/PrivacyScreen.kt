@@ -53,6 +53,7 @@ import lt.unwalked.core.ui.theme.softBackground
 import lt.unwalked.core.ui.theme.softCard
 import lt.unwalked.data.settings.Retention
 import lt.unwalked.data.settings.ThemeMode
+import lt.unwalked.data.share.SharedLink
 
 data class PrivacyActions(
     val onBack: () -> Unit = {},
@@ -68,6 +69,7 @@ data class PrivacyActions(
     val onSignIn: () -> Unit = {},
     val onSignOut: () -> Unit = {},
     val onDeleteAccount: () -> Unit = {},
+    val onDeleteLink: (SharedLink) -> Unit = {},
     val onPrivacyPolicy: () -> Unit = {},
     val onInterests: () -> Unit = {},
     val onStudy: () -> Unit = {},
@@ -83,6 +85,7 @@ fun PrivacyScreen(state: PrivacyUiState, online: Boolean, actions: PrivacyAction
     var confirmAccountDeletion by rememberSaveable { mutableStateOf(false) }
     var chooseRetention by rememberSaveable { mutableStateOf(false) }
     var chooseTheme by rememberSaveable { mutableStateOf(false) }
+    var showLinks by rememberSaveable { mutableStateOf(false) }
     var timelineGuide by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().glassBackdrop().softBackground().readableWidth().statusBarsPadding().verticalScroll(rememberScrollState())) {
         Row(Modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -100,7 +103,7 @@ fun PrivacyScreen(state: PrivacyUiState, online: Boolean, actions: PrivacyAction
             Seam()
             LinkRow("Keep history", state.retention.label, onClick = { chooseRetention = true })
             Seam()
-            LinkRow("Export my data", "JSON file with your visits and walked streets", enabled = !state.busy, onClick = actions.onExport)
+            LinkRow("Export my data", "JSON file with your walks, visits, settings and shared links", enabled = !state.busy, onClick = actions.onExport)
             Seam()
             LinkRow(
                 "Import Google Timeline",
@@ -148,6 +151,8 @@ fun PrivacyScreen(state: PrivacyUiState, online: Boolean, actions: PrivacyAction
             if (state.guest) {
                 LinkRow("Sign in or create an account", "You are using the app without an account", enabled = !state.busy, onClick = actions.onSignIn, tag = "signIn")
             } else {
+                LinkRow("Shared links", linksSummary(state.sharedLinks.size), onClick = { showLinks = true }, tag = "sharedLinks")
+                Seam()
                 LinkRow("Sign out", state.email ?: "", onClick = actions.onSignOut)
                 Seam()
                 LinkRow(
@@ -230,6 +235,9 @@ fun PrivacyScreen(state: PrivacyUiState, online: Boolean, actions: PrivacyAction
             },
             dismissButton = { TextButton(onClick = { confirmAccountDeletion = false }) { Text("Cancel") } },
         )
+    }
+    if (showLinks) {
+        SharedLinksDialog(state.sharedLinks, enabled = online && !state.busy, online = online, onDelete = actions.onDeleteLink, onDismiss = { showLinks = false })
     }
     if (chooseRetention) {
         ChoiceDialog("Keep history", Retention.entries, state.retention, { it.label }, "Older visits are removed automatically.", { chooseRetention = false }, actions.onRetention)

@@ -44,6 +44,7 @@ fun PlacePreviewScreen(
     photo: suspend () -> String?,
     onBack: () -> Unit,
     onRoute: () -> Unit,
+    origin: String = "Places",
     map: @Composable (Modifier) -> Unit,
 ) {
     Box(Modifier.fillMaxSize().background(Palette.Background)) {
@@ -55,11 +56,11 @@ fun PlacePreviewScreen(
                 .fillMaxWidth()
                 .height(56.dp)
                 .glass(CircleShape)
-                .clickable(role = Role.Button, onClickLabel = "Back to places", onClick = onBack),
+                .clickable(role = Role.Button, onClickLabel = "Back to ${origin.lowercase()}", onClick = onBack),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack) { Icon(SoftIcons.Back, contentDescription = "Back to places") }
-            Text("Places", style = MaterialTheme.typography.titleSmall)
+            IconButton(onClick = onBack) { Icon(SoftIcons.Back, contentDescription = "Back to ${origin.lowercase()}") }
+            Text(origin, style = MaterialTheme.typography.titleSmall)
         }
         Column(
             Modifier

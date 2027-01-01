@@ -24,7 +24,7 @@ class PaletteContrastTest {
 
     @Test
     fun textIsReadableOnEverySurface() = check(4.5) { p ->
-        val texts = listOf("foreground" to p.foreground, "muted" to p.muted, "accent" to p.accent, "warning" to p.warning, "danger" to p.danger)
+        val texts = listOf("foreground" to p.foreground, "muted" to p.muted, "accent" to p.accent, "warning" to p.warning, "danger" to p.danger, "alert" to p.alert)
         val surfaces = listOf("background" to p.background, "panel" to p.panel, "panelHigh" to p.panelHigh)
         texts.flatMap { (text, colour) -> surfaces.map { (surface, back) -> Triple("$text on $surface", colour, back) } } +
             listOf(

@@ -65,6 +65,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import java.time.DayOfWeek
 import java.time.ZoneId
 import kotlin.reflect.KClass
 import lt.unwalked.AppContainer
@@ -98,6 +99,7 @@ import lt.unwalked.domain.route.RoutePreference
 import lt.unwalked.domain.route.RouteShape
 import lt.unwalked.domain.stats.Periods
 import lt.unwalked.domain.stats.StatsCalculator
+import lt.unwalked.domain.stats.WalkFilter
 import lt.unwalked.feature.auth.AuthMode
 import lt.unwalked.feature.auth.AuthScreen
 import lt.unwalked.feature.auth.AuthViewModel
@@ -122,6 +124,8 @@ import lt.unwalked.feature.stats.ShareViewModel
 import lt.unwalked.feature.stats.StatsScreen
 import lt.unwalked.feature.stats.StatsShare
 import lt.unwalked.feature.stats.StatsViewModel
+import lt.unwalked.feature.stats.WalksScreen
+import lt.unwalked.feature.stats.WalksViewModel
 import lt.unwalked.feature.study.StudyScreen
 import lt.unwalked.feature.study.VisitQuestion
 import lt.unwalked.feature.walk.RoutePreviewScreen
@@ -208,6 +212,7 @@ private fun MainFlow(container: AppContainer) {
     val isSelected = { tab: Tab ->
         destination?.hasRoute(tab.type) == true ||
             (tab.type == MapHome::class && destination?.hasRoute(Privacy::class) == true) ||
+            (tab.type == Stats::class && (destination?.hasRoute(WalksPreview::class) == true || (destination?.hasRoute(PlacePreview::class) == true && entry?.toRoute<PlacePreview>()?.fromStats == true))) ||
             (tab.type == Walk::class && destination?.hasRoute(RoutePreview::class) == true)
     }
     val backdrop = remember { BackdropHolder() }
@@ -301,6 +306,8 @@ private fun MainFlow(container: AppContainer) {
                                     container.mapFocus.value = LatLon(city.lat, city.lon)
                                     nav.switchTab(MapHome)
                                 },
+                                onOpenPlace = { place -> nav.navigate(PlacePreview(place.id, place.name, place.category, visits(place.visits), place.lat, place.lon, fromStats = true)) },
+                                onOpenWalks = { title, filter -> nav.navigate(WalksPreview(title, state.range?.title.orEmpty(), filter.from, filter.to, filter.weekday?.value ?: 0, filter.hours?.first ?: -1)) },
                                 areaPicture = { frame, size -> mapPicture(context, frame, size.width, size.height, density, dark) },
                                 share = StatsShare(
                                     shareState,
@@ -318,6 +325,24 @@ private fun MainFlow(container: AppContainer) {
                                     },
                                 ),
                             )
+                        }
+                        composable<WalksPreview> { backStack ->
+                            val args = backStack.toRoute<WalksPreview>()
+                            val filter = WalkFilter(args.from, args.to, args.weekday.takeIf { it > 0 }?.let(DayOfWeek::of), WalkFilter.dayParts.firstOrNull { it.first == args.firstHour })
+                            val vm = rememberViewModel { WalksViewModel(container.history, calculator, filter) }
+                            val state by vm.state.collectAsStateWithLifecycle()
+                            WalksScreen(args.title, args.period, state, onBack = { nav.back() }, onChoose = vm::choose) { modifier, covered ->
+                                HeatMap(
+                                    container.h3,
+                                    emptyList(),
+                                    modifier,
+                                    streaks = state.streaks,
+                                    fitToStreaks = true,
+                                    coveredBottom = covered,
+                                    coveredTop = if (landscape) SIDE_OVERLAY_TOP else OVERLAY_TOP,
+                                    walkedStreets = { shown -> if (state.alone == null) container.chosenStreets.lines(shown) else emptyList() },
+                                )
+                            }
                         }
                         composable<Walk> {
                             val vm = rememberViewModel { WalkViewModel(container.preferences.usualWalkKm) }
@@ -387,8 +412,9 @@ private fun MainFlow(container: AppContainer) {
                                 reason = args.reason,
                                 photo = { container.photos.thumbnail(args.id, args.lat, args.lon, args.name) },
                                 onBack = { nav.back() },
+                                origin = if (args.fromStats) "Stats" else "Places",
                                 onRoute = {
-                                    discover.routed()
+                                    if (!args.fromStats) discover.routed()
                                     nav.navigate(RoutePreview(0.0, RouteShape.OneWay.name, RoutePreference.Places.name, args.lat, args.lon))
                                 },
                             ) { modifier ->
@@ -418,7 +444,7 @@ private fun MainFlow(container: AppContainer) {
                             val interests by container.preferences.interests.collectAsStateWithLifecycle()
                             val theme by container.theme.theme.collectAsStateWithLifecycle()
                             val vm = rememberViewModel {
-                                PrivacyViewModel(container.preferences, container.history, container.auth, container.database.feedbackOutbox(), container.database.hiddenPlaces(), container.errors, { LocationService.stop(context) }, SampleWalks(container.routes), container::forgetDerived, { container.dataVersion.value++ }, { container.activeWalk.value = null }, StartingPoint(context.applicationContext)::guess, { LocationService.discard(context) }, { SystemState.restart(context, "All location history was deleted.") })
+                                PrivacyViewModel(container.preferences, container.history, container.auth, container.database.feedbackOutbox(), container.database.hiddenPlaces(), container.errors, { LocationService.stop(context) }, SampleWalks(container.routes), container::forgetDerived, { container.dataVersion.value++ }, { container.activeWalk.value = null }, StartingPoint(context.applicationContext)::guess, { LocationService.discard(context) }, { SystemState.restart(context, "All location history was deleted.") }, theme = { container.theme.theme.value }, removeLink = container.shares::delete)
                             }
                             val state by vm.state.collectAsStateWithLifecycle()
                             val guessed by container.feedback.guessedVisits.collectAsStateWithLifecycle(emptyList())
@@ -464,6 +490,7 @@ private fun MainFlow(container: AppContainer) {
                                     onSignIn = { container.choosingAccount.value = true },
                                     onSignOut = vm::signOut,
                                     onDeleteAccount = vm::deleteAccount,
+                                    onDeleteLink = vm::deleteLink,
                                     onPrivacyPolicy = { runCatching { uri.openUri(PRIVACY_POLICY_URL) } },
                                     onInterests = { nav.navigate(Interests) },
                                     onStudy = { nav.navigate(HelpStudy) },
@@ -646,6 +673,8 @@ private fun rememberDiscover(container: AppContainer): DiscoverViewModel {
     }
 }
 
+private fun visits(count: Int) = if (count == 1) "1 visit" else "$count visits"
+
 private fun NavHostController.openPlace(discover: DiscoverViewModel, item: Recommendation) {
     discover.go(item)
     navigate(PlacePreview(item.place.id, item.place.name, item.place.category, item.reason, item.place.lat, item.place.lon))
@@ -665,6 +694,7 @@ internal fun NavHostController.switchTab(route: Any) {
 private const val ROUTE_SHEET_SHARE = 0.42f
 private const val HOME_SHEET_SHARE = 0.4f
 private val OVERLAY_TOP = 112.dp
+private val SIDE_OVERLAY_TOP = 80.dp
 private val HOME_OVERLAY_TOP = 112.dp
 
 @OptIn(ExperimentalMaterial3Api::class)

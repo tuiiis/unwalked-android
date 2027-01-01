@@ -88,7 +88,7 @@ object FunFacts {
     }
 
     private const val MIN_WALKS = 3
-    private const val MIN_HABIT_KM = 0.3
+    const val MIN_HABIT_KM = 0.3
     private const val MIN_PACE_KM = 0.8
     private const val MIN_PACE_HOURS = 0.15
     private const val HOURS = 24

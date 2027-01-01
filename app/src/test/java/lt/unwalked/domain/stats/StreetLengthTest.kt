@@ -17,4 +17,12 @@ class StreetLengthTest {
         assertEquals("9.9 km", StreetLength.text(9.94))
         assertEquals("10 km", StreetLength.text(9.96))
     }
+
+    @Test
+    fun aShortNumberIsRoundedToWholeKilometresOrHundredsOfMetres() {
+        assertEquals("~6" to "km", StreetLength.rounded(154))
+        assertEquals("~200" to "m", StreetLength.rounded(6))
+        assertEquals("~900" to "m", StreetLength.rounded(25))
+        assertEquals("~1" to "km", StreetLength.rounded(26))
+    }
 }

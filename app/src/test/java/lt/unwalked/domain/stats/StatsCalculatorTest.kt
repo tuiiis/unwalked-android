@@ -13,19 +13,24 @@ class StatsCalculatorTest {
     private val calculator = StatsCalculator(childrenPerArea = 10)
     private fun day(month: Int, day: Int) = LocalDateTime.of(2026, month, day, 10, 0).toInstant(zone).toEpochMilli()
 
+    private fun midnight(year: Int, month: Int, day: Int) = LocalDateTime.of(year, month, day, 0, 0).toInstant(zone).toEpochMilli()
+
     @Test
-    fun monthRangeStartsOnTheFirst() {
-        val range = Periods.range(Period.Month, now, zone, null)
-        assertEquals(day(11, 1) - 10 * 3_600_000, range.start)
-        assertEquals("November 2026", range.title)
+    fun periodsCoverTheLastMonthsNotTheCalendarOnes() {
+        val newYear = midnight(2027, 1, 1) + 1
+        val month = Periods.range(Period.Month, newYear, zone, null)
+        val quarter = Periods.range(Period.Quarter, newYear, zone, null)
+        val year = Periods.range(Period.Year, newYear, zone, null)
+
+        assertEquals(listOf(midnight(2026, 12, 1), midnight(2026, 10, 1), midnight(2026, 1, 1)), listOf(month.start, quarter.start, year.start))
+        assertEquals(listOf(midnight(2026, 11, 1), midnight(2026, 7, 1), midnight(2025, 1, 1)), listOf(month.previousStart, quarter.previousStart, year.previousStart))
+        assertEquals(listOf("Past month", "Past 3 months", "Past 12 months"), listOf(month.title, quarter.title, year.title))
+        assertEquals("Since 1 December 2026", month.subtitle)
     }
 
     @Test
-    fun quarterStartsOnTheFirstDayOfItsQuarter() {
-        val range = Periods.range(Period.Quarter, now, zone, null)
-        assertEquals(LocalDateTime.of(2026, 10, 1, 0, 0).toInstant(zone).toEpochMilli(), range.start)
-        assertEquals(LocalDateTime.of(2026, 7, 1, 0, 0).toInstant(zone).toEpochMilli(), range.previousStart)
-        assertEquals("Q4 2026", range.title)
+    fun aMonthBackFromTheEndOfMarchStartsOnTheLastDayOfFebruary() {
+        assertEquals(midnight(2026, 2, 28), Periods.range(Period.Month, midnight(2026, 3, 31) + 1, zone, null).start)
     }
 
     @Test

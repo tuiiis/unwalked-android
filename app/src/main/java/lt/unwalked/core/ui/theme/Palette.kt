@@ -21,6 +21,7 @@ data class PaletteColors(
     val warning: Color,
     val warningBackground: Color,
     val danger: Color,
+    val alert: Color,
     val onDanger: Color,
     val route: Color,
     val nature: Color,
@@ -49,6 +50,7 @@ val DarkColors = PaletteColors(
     warning = Color(0xFFF6C177),
     warningBackground = Color(0xFF3A2C14),
     danger = Color(0xFFF2B8B5),
+    alert = Color(0xFFFF7B72),
     onDanger = Color(0xFF3B1513),
     route = Color(0xFFF6C177),
     nature = Color(0xFF7FD8A6),
@@ -77,6 +79,7 @@ val LightColors = PaletteColors(
     warning = Color(0xFFA85500),
     warningBackground = Color(0xFFFFF1DE),
     danger = Color(0xFFB3261E),
+    alert = Color(0xFFB3261E),
     onDanger = Color(0xFFFFFFFF),
     route = Color(0xFFF28C00),
     nature = Color(0xFF1E7A4C),
@@ -133,6 +136,9 @@ object Palette {
     val Danger: Color
         @Composable @ReadOnlyComposable
         get() = LocalPalette.current.danger
+    val Alert: Color
+        @Composable @ReadOnlyComposable
+        get() = LocalPalette.current.alert
     val OnDanger: Color
         @Composable @ReadOnlyComposable
         get() = LocalPalette.current.onDanger

@@ -49,6 +49,9 @@ interface UnwalkedApi {
     @POST("api/v1/shares")
     suspend fun createShare(@Body body: CreateShareRequest): ShareDto
 
+    @DELETE("api/v1/shares/{id}")
+    suspend fun deleteShare(@Path("id") id: String): Response<Unit>
+
     @POST("api/v1/feedback")
     suspend fun submitFeedback(@Body body: FeedbackRequest): Response<Unit>
 }

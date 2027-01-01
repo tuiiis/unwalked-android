@@ -82,6 +82,7 @@ class FakeHiddenPlaceDao : HiddenPlaceDao {
     override suspend fun hide(entry: HiddenPlaceEntity) {
         entries.value = entries.value + (entry.placeId to entry.hiddenUntil)
     }
+    override suspend fun all() = entries.value.map { (placeId, until) -> HiddenPlaceEntity(placeId, until) }
     override fun hiddenIds(now: Long): Flow<List<Long>> = entries.map { map -> map.filterValues { it > now }.keys.toList() }
     override suspend fun unhide(placeId: Long) {
         entries.value = entries.value - placeId
@@ -139,6 +140,8 @@ class FakeApi(var feedbackCode: Int = 201, var failWith: Exception? = null) : Un
     override suspend fun area(cell: String) = AreaDto(cell, "Ready")
     override suspend fun walkingRoute(body: WalkingRouteRequest) = WalkingRouteDto(0.0, body.waypoints)
     override suspend fun createShare(body: CreateShareRequest) = ShareDto("id", body.achievementName, body.achievedOn, "https://example.test/s/id")
+
+    override suspend fun deleteShare(id: String): Response<Unit> = Response.success(Unit)
     override suspend fun submitFeedback(body: FeedbackRequest): Response<Unit> {
         failWith?.let { throw it }
         feedback += body

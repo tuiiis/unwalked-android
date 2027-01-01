@@ -90,6 +90,27 @@ class HistoryRepository(
         Streaks.build(fixes, passesAt = { lat, lon -> passes[h3.latLngToCell(lat, lon, Cells.RESOLUTION)] ?: 1 })
     }
 
+    suspend fun pointsBetween(from: Long, to: Long): List<TimedPoint> = withContext(Dispatchers.IO) {
+        dao.pointsBetween(from, to).map { TimedPoint(it.time, it.lat, it.lon, it.accuracy) }
+    }
+
+    suspend fun streaksDuring(walks: List<LongRange>): List<Streak> = withContext(Dispatchers.Default) {
+        if (walks.isEmpty()) return@withContext emptyList()
+        val sorted = walks.sortedBy { it.first }
+        val walksByCell = HashMap<Long, MutableSet<Int>>()
+        val fixes = mutableListOf<Fix>()
+        var current = 0
+        dao.pointsBetween(sorted.first().first, sorted.maxOf { it.last }).forEach { point ->
+            while (current < sorted.lastIndex && point.time > sorted[current].last) current++
+            if (point.time !in sorted[current]) return@forEach
+            fixes += Fix(point.time, point.lat, point.lon, point.accuracy)
+            walksByCell.getOrPut(h3.latLngToCell(point.lat, point.lon, Cells.RESOLUTION)) { mutableSetOf() } += current
+        }
+        Streaks.build(fixes, passesAt = { lat, lon ->
+            h3.gridDisk(h3.latLngToCell(lat, lon, Cells.RESOLUTION), 1).maxOf { walksByCell[it]?.size ?: 1 }
+        })
+    }
+
     suspend fun hasHistory(): Boolean = dao.pointCount() > 0
 
     suspend fun lastKnownPosition(): HabitualPoint? = withContext(Dispatchers.IO) {
@@ -140,9 +161,10 @@ class HistoryRepository(
         if (days != null) dao.deleteOlderThan(nowMillis - days * DAY_MILLIS)
     }
 
-    suspend fun export(output: OutputStream) = withContext(Dispatchers.IO) {
+    suspend fun export(output: OutputStream, app: JSONObject = JSONObject()) = withContext(Dispatchers.IO) {
         val root = JSONObject()
         root.put("format", "unwalked-export-1")
+        root.put("app", app)
         root.put(
             "cells",
             JSONArray(

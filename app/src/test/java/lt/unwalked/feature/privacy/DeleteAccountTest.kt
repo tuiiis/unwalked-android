@@ -19,6 +19,7 @@ import lt.unwalked.data.local.UnwalkedDatabase
 import lt.unwalked.data.route.RemoteRouteRepository
 import lt.unwalked.data.settings.Preferences
 import lt.unwalked.data.settings.Retention
+import lt.unwalked.data.share.SharedLink
 import lt.unwalked.testing.FakeApi
 import lt.unwalked.testing.FakeAuthRepository
 import lt.unwalked.testing.FakeHiddenPlaceDao
@@ -69,6 +70,7 @@ class DeleteAccountTest {
         preferences.setRecording(true)
         preferences.setStudyConsent(true)
         preferences.setRetention(Retention.entries.last())
+        preferences.addSharedLink(SharedLink("1", "Past month: ~20 km of new streets", "2027-01-01"))
     }
 
     private fun waitUntil(condition: () -> Boolean) {
@@ -97,7 +99,20 @@ class DeleteAccountTest {
             assertFalse(it.recording.value)
             assertFalse(it.studyConsent.value)
             assertEquals(Retention.Forever, it.retention.value)
+            assertTrue(it.sharedLinks.value.isEmpty())
         }
+    }
+
+    @Test
+    fun sharedLinksSurviveARestartAndLeaveOneByOne() {
+        val first = SharedLink("1", "Past month: ~20 km of new streets", "2027-01-01")
+        val second = SharedLink("2", "9 cities in 6 countries", "2027-01-02")
+        preferences.addSharedLink(first)
+        preferences.addSharedLink(second)
+
+        assertEquals(listOf(second, first), Preferences(context).sharedLinks.value)
+        preferences.removeSharedLink(second)
+        assertEquals(listOf(first), Preferences(context).sharedLinks.value)
     }
 
     @Test

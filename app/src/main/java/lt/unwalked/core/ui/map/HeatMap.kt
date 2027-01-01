@@ -111,6 +111,7 @@ fun HeatMap(
     position: MapMarker? = null,
     fitToRoute: Boolean = false,
     fitToPlaces: Boolean = false,
+    fitToStreaks: Boolean = false,
     focusSelected: Boolean = false,
     revealPlaces: Boolean = false,
     coveredBottom: Float = 0f,
@@ -316,6 +317,14 @@ fun HeatMap(
             val bounds = LatLngBounds.Builder().includes(route.map { LatLng(it.lat, it.lon) }).build()
             map?.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, 120, 160 + with(density) { coveredTop.roundToPx() }, 120, 120 + (mapView.height * coveredBottom).toInt()))
         }
+    }
+
+    LaunchedEffect(style, streaks, fitToStreaks, coveredBottom) {
+        style ?: return@LaunchedEffect
+        val points = if (fitToStreaks) MapArea.main(streaks.flatMap { it.points }) else emptyList()
+        if (points.size < 2) return@LaunchedEffect
+        val bounds = LatLngBounds.Builder().includes(points.map { LatLng(it.lat, it.lon) }).build()
+        map?.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, 100, 100 + with(density) { coveredTop.roundToPx() }, 100, 100 + (mapView.height * coveredBottom).toInt()))
     }
 
     LaunchedEffect(style, selectedPlace, focusSelected) {

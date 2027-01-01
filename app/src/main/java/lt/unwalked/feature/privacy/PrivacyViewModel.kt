@@ -25,8 +25,11 @@ import lt.unwalked.data.history.HistoryRepository
 import lt.unwalked.data.history.SampleWalks
 import lt.unwalked.data.local.FeedbackOutboxDao
 import lt.unwalked.data.local.HiddenPlaceDao
+import lt.unwalked.data.settings.AppDataExport
 import lt.unwalked.data.settings.Preferences
 import lt.unwalked.data.settings.Retention
+import lt.unwalked.data.settings.ThemeMode
+import lt.unwalked.data.share.SharedLink
 import lt.unwalked.domain.route.LatLon
 import timber.log.Timber
 
@@ -43,6 +46,7 @@ data class PrivacyUiState(
     val retention: Retention = Retention.Forever,
     val busy: Boolean = false,
     val task: LongTask? = null,
+    val sharedLinks: List<SharedLink> = emptyList(),
 )
 
 class PrivacyViewModel(
@@ -61,6 +65,8 @@ class PrivacyViewModel(
     private val discardRecording: () -> Unit = stopRecording,
     private val restart: () -> Unit = {},
     private val now: () -> Long = System::currentTimeMillis,
+    private val theme: () -> ThemeMode = { ThemeMode.System },
+    private val removeLink: suspend (SharedLink) -> Outcome<Unit> = { Outcome.Success(Unit) },
 ) : ViewModel() {
     private val busy = MutableStateFlow(false)
     private val task = MutableStateFlow<LongTask?>(null)
@@ -70,9 +76,9 @@ class PrivacyViewModel(
         auth.session,
         preferences.studyConsent,
         preferences.recording,
-        combine(preferences.retention, busy, task) { retention, working, running -> Extra(retention, working, running) },
+        combine(preferences.retention, busy, task, preferences.sharedLinks, ::Extra),
     ) { session, consent, recording, extra ->
-        PrivacyUiState(session?.email, session == null, consent, recording, extra.retention, extra.busy || extra.task != null, extra.task)
+        PrivacyUiState(session?.email, session == null, consent, recording, extra.retention, extra.busy || extra.task != null, extra.task, extra.links)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PrivacyUiState())
 
     fun stopRecordingWalks() {
@@ -90,7 +96,10 @@ class PrivacyViewModel(
         viewModelScope.launchCatching(errors) { history.applyRetention(value.days) }
     }
 
-    fun export(output: OutputStream) = work("export", "Your data was saved.", "Could not save your data. Try another folder.") { output.use { history.export(it) } }
+    fun export(output: OutputStream) = work("export", "Your data was saved.", "Could not save your data. Try another folder.") {
+        val app = AppDataExport(preferences, outbox, hidden).build(auth.session.value?.email, theme())
+        output.use { history.export(it, app) }
+    }
 
     fun deleteAll() = work("delete history", null, "Could not delete the history. Try again.") {
         eraseHistory()
@@ -132,6 +141,21 @@ class PrivacyViewModel(
         outbox.clear()
         forgetAreas()
         changed()
+    }
+
+    fun deleteLink(link: SharedLink) {
+        if (busy.value) return
+        busy.value = true
+        viewModelScope.launchCatching(errors) {
+            try {
+                when (val outcome = removeLink(link)) {
+                    is Outcome.Success -> errors.info("The link was deleted. It no longer opens.")
+                    is Outcome.Failure -> errors.report(outcome.error, retry = { deleteLink(link) })
+                }
+            } finally {
+                busy.value = false
+            }
+        }
     }
 
     fun importGoogleTimeline(input: InputStream) = run(LongTask.Timeline, { added ->
@@ -200,5 +224,5 @@ class PrivacyViewModel(
         }
     }
 
-    private data class Extra(val retention: Retention, val busy: Boolean, val task: LongTask?)
+    private data class Extra(val retention: Retention, val busy: Boolean, val task: LongTask?, val links: List<SharedLink>)
 }

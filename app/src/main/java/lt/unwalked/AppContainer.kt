@@ -116,6 +116,7 @@ class AppContainer(context: Context) {
         shownStreaks.value = emptyList()
         knownAreas.clear()
         walkedStreets.forget()
+        chosenStreets.forget()
         photos.forget()
     }
 
@@ -132,9 +133,11 @@ class AppContainer(context: Context) {
     val photos: PlacePhotos by lazy { PlacePhotos(BuildConfig.MAPILLARY_TOKEN, appContext.getSharedPreferences("photos", Context.MODE_PRIVATE)) }
     val photoPrefetch: PhotoPrefetch get() = PhotoPrefetch(appContext, history, places, CandidateCells(h3, Cells.NEAR_QUERY_RESOLUTION), photos, near = history::lastKnownPosition)
     val routes: RouteRepository by lazy { RemoteRouteRepository(api, call) }
-    val shares: ShareRepository by lazy { RemoteShareRepository(api, call) }
+    val shares: ShareRepository by lazy { RemoteShareRepository(api, call, { preferences.addSharedLink(it) }, { preferences.removeSharedLink(it) }) }
     val gazetteer: Gazetteer by lazy { appContext.assets.open("cities.tsv").bufferedReader().useLines { Gazetteer.parse(it) } }
-    val walkedStreets: WalkedStreets by lazy { WalkedStreets(CachedTileSource(OkHttpClient(), File(appContext.cacheDir, "streets"), MapStyle.TILES), File(appContext.cacheDir, "walked")) }
+    private val streetTiles by lazy { CachedTileSource(OkHttpClient(), File(appContext.cacheDir, "streets"), MapStyle.TILES) }
+    val walkedStreets: WalkedStreets by lazy { WalkedStreets(streetTiles, File(appContext.cacheDir, "walked")) }
+    val chosenStreets: WalkedStreets by lazy { WalkedStreets(streetTiles) }
     val feedback: FeedbackRepository get() = account.feedback
 
     inner class Account(val suffix: String) {

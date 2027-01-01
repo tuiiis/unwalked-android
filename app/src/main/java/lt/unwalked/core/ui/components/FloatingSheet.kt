@@ -78,4 +78,4 @@ fun SheetHandle(modifier: Modifier = Modifier) {
     Box(modifier.padding(top = 10.dp).size(width = 36.dp, height = 4.dp).background(Palette.Outline, CircleShape))
 }
 
-private val SHEET_GAP = 10.dp
+val SHEET_GAP = 10.dp

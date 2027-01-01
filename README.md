@@ -54,7 +54,7 @@ app/src/main/java/lt/unwalked/
 ./gradlew :app:testDebugUnitTest
 ```
 
-375 tests in 68 classes, all on the JVM, the Compose UI tests included through Robolectric. No emulator is needed. The report is written to `app/build/reports/tests/testDebugUnitTest/index.html`.
+439 tests in 77 classes, all on the JVM, the Compose UI tests included through Robolectric. No emulator is needed. The report is written to `app/build/reports/tests/testDebugUnitTest/index.html`.
 
 | Kind | Examples |
 |---|---|
@@ -77,7 +77,7 @@ An Android app counts for this criterion instead of a web SPA, as confirmed by t
 |---|---|
 | Architecture, approach, state management | [docs/architecture.md](docs/architecture.md) |
 | Components, screens, services | `core/ui/components`, `feature/*` screens and ViewModels, `data/*` repositories |
-| Routing, 11 routes | `navigation/Routes.kt`, `navigation/UnwalkedApp.kt` |
+| Routing, 12 routes | `navigation/Routes.kt`, `navigation/UnwalkedApp.kt` |
 | Forms with validation | Sign in and registration in `feature/auth`, rules in `domain/validation` |
 | List with search, filter and sort | Places on the map screen, `feature/map` and `feature/discover` |
 | Global error handling | `core/network/SafeApiCall` maps every failure to `AppError`, `core/error/ErrorReporter` shows snackbars and signs out on 401 |

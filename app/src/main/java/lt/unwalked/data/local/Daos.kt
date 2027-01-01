@@ -15,6 +15,9 @@ interface TrackDao {
     @Query("SELECT * FROM point WHERE time >= :since ORDER BY time")
     suspend fun pointsSince(since: Long): List<PointEntity>
 
+    @Query("SELECT * FROM point WHERE time BETWEEN :from AND :to ORDER BY time")
+    suspend fun pointsBetween(from: Long, to: Long): List<PointEntity>
+
     @Query("SELECT MAX(time) FROM point WHERE source = 'live'")
     fun lastLiveFix(): Flow<Long?>
 
@@ -99,6 +102,9 @@ interface HiddenPlaceDao {
 
     @Query("SELECT placeId FROM hidden_place WHERE hiddenUntil > :now")
     fun hiddenIds(now: Long): Flow<List<Long>>
+
+    @Query("SELECT * FROM hidden_place ORDER BY hiddenUntil")
+    suspend fun all(): List<HiddenPlaceEntity>
 
     @Query("DELETE FROM hidden_place WHERE placeId = :placeId")
     suspend fun unhide(placeId: Long)
