@@ -23,7 +23,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(application = Application::class)
+@Config(sdk = [35], application = Application::class)
 class GapWatchTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val preferences = Preferences(context)
