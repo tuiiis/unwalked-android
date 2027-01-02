@@ -41,6 +41,7 @@ import lt.unwalked.feature.walk.RouteUiState
 import lt.unwalked.feature.walk.WalkActions
 import lt.unwalked.feature.walk.WalkFormState
 import lt.unwalked.feature.walk.WalkScreen
+import lt.unwalked.tracking.GapReason
 import lt.unwalked.tracking.RecordingStatus
 import org.junit.Rule
 import org.junit.Test
@@ -92,7 +93,7 @@ class ScreenshotTest {
     @Test
     fun mapRecordingStopped() = capture("04-map-stopped") {
         MapScreen(
-            MapUiState(loading = false, summary = MapSummary("You explored 38% of your usual area", "Past 12 months · ~15 km of streets · ~1.0 km new in the past month"), hasHistory = true, recording = RecordingStatus.Stopped(25, true)),
+            MapUiState(loading = false, summary = MapSummary("You explored 38% of your usual area", "Past 12 months · ~15 km of streets · ~1.0 km new in the past month"), hasHistory = true, recording = RecordingStatus.Stopped(25, GapReason.BatterySaver)),
             MapActions(),
             map = fakeMap,
         )

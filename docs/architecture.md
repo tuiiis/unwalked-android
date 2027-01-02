@@ -25,6 +25,7 @@ flowchart TB
         session["core/session<br/>KeystoreTokenStore"]
     end
     service["tracking/LocationService<br/>foreground service, FusedLocationProvider"]
+    gaps["tracking/GapWatch<br/>alarm every 10 minutes, GapNotice"]
     api[("Unwalked API")]
     tiles[("OpenFreeMap vector tiles")]
     commons[("Wikidata and Wikimedia Commons")]
@@ -39,6 +40,7 @@ flowchart TB
     repos --> tiles
     repos --> commons
     service --> tracking --> room
+    service --> gaps --> repos
 ```
 
 | Package | Responsibility | Depends on |

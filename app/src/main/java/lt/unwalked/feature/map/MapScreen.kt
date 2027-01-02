@@ -64,6 +64,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -76,6 +77,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+import lt.unwalked.R
 import lt.unwalked.core.ui.components.FloatingSheet
 import lt.unwalked.core.ui.components.LocalBottomBar
 import lt.unwalked.core.ui.components.PrimaryButton
@@ -104,6 +106,7 @@ import lt.unwalked.feature.discover.PlaceSearchField
 import lt.unwalked.feature.discover.UndoHide
 import lt.unwalked.feature.discover.placeItems
 import lt.unwalked.feature.discover.title
+import lt.unwalked.tracking.GapReason
 import lt.unwalked.tracking.RecordingStatus
 
 data class MapActions(
@@ -111,7 +114,7 @@ data class MapActions(
     val onPeriod: (Period) -> Unit = {},
     val onFindNew: () -> Unit = {},
     val onStartRecording: () -> Unit = {},
-    val onFixRecording: (Boolean) -> Unit = {},
+    val onFixRecording: (GapReason) -> Unit = {},
     val onLater: () -> Unit = {},
     val onEndWalk: () -> Unit = {},
     val onSkipStop: () -> Unit = {},
@@ -345,12 +348,8 @@ private fun StoppedBanner(state: MapUiState, actions: MapActions) {
         val shown = lastStopped ?: return@AnimatedVisibility
         WarningBanner(
             title = "Recording stopped ${ago(shown.minutesWithoutFix)}",
-            body = if (shown.batterySaver) {
-                "Battery saver is on, so the phone paused location. Your map has a gap for this time."
-            } else {
-                "The phone has not sent a location for a while. Your map has a gap for this time."
-            },
-            primaryAction = (if (shown.batterySaver) "Turn off battery saver" else "Check location settings") to { actions.onFixRecording(shown.batterySaver) },
+            body = "${shown.reason.explanation} ${stringResource(R.string.gap_on_map)}",
+            primaryAction = shown.reason.fix to { actions.onFixRecording(shown.reason) },
             secondaryAction = "Later" to actions.onLater,
         )
     }

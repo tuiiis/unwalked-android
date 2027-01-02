@@ -40,6 +40,7 @@ import lt.unwalked.domain.stats.StatsCalculator
 import lt.unwalked.domain.stats.StreetLength
 import lt.unwalked.domain.tracking.Streak
 import lt.unwalked.domain.validation.WalkLength
+import lt.unwalked.tracking.GapReason
 import lt.unwalked.tracking.RecordingStatus
 import lt.unwalked.tracking.RecordingStatusRules
 import timber.log.Timber
@@ -65,7 +66,7 @@ class MapViewModel(
     private val history: HistoryRepository,
     private val preferences: Preferences,
     private val activeWalk: MutableStateFlow<WalkRoute?>,
-    private val batterySaver: () -> Boolean,
+    private val gapReason: () -> GapReason,
     private val calculator: StatsCalculator,
     private val routes: RouteRepository,
     private val errors: ErrorReporter,
@@ -73,7 +74,6 @@ class MapViewModel(
     private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
     private val period = preferences.period
-    private val startedAt = MutableStateFlow(now())
     private val ticks = flow {
         while (true) {
             emit(now())
@@ -81,8 +81,8 @@ class MapViewModel(
         }
     }
 
-    private val status = combine(preferences.recording, history.lastLiveFix, preferences.reminderSnoozedUntil, ticks, startedAt) { enabled, last, snoozed, time, started ->
-        RecordingStatusRules.evaluate(enabled, last, started, time, batterySaver(), snoozed)
+    private val status = combine(preferences.recording, history.lastLiveFix, preferences.reminderSnoozedUntil, ticks) { enabled, last, snoozed, time ->
+        RecordingStatusRules.evaluate(enabled, last, preferences.recordingSince, time, gapReason(), snoozed)
     }
 
     private val streaks = combine(history.cellVisits, period) { visits, selected ->
@@ -171,8 +171,7 @@ class MapViewModel(
     }
 
     fun startRecording() {
-        startedAt.value = now()
-        preferences.setRecording(true)
+        preferences.setRecording(true, now())
     }
 
     fun snoozeReminder() {

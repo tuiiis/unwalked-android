@@ -23,6 +23,7 @@ import lt.unwalked.domain.stats.Period
 import lt.unwalked.domain.stats.StatsCalculator
 import lt.unwalked.feature.map.MapViewModel
 import lt.unwalked.testing.MainDispatcherRule
+import lt.unwalked.tracking.GapReason
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -48,7 +49,7 @@ class SharedPeriodTest {
     @Test
     fun mapAndStatsShowTheSamePeriod() = runBlocking {
         val preferences = Preferences(context)
-        val map = MapViewModel(history, preferences, MutableStateFlow(null), { false }, calculator, routes, ErrorReporter())
+        val map = MapViewModel(history, preferences, MutableStateFlow(null), { GapReason.Unknown }, calculator, routes, ErrorReporter())
         val stats = StatsViewModel(history, calculator, preferences)
         val watching = launch(Dispatchers.Default) {
             launch { map.state.collect {} }

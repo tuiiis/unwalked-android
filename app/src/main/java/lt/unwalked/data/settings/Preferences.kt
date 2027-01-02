@@ -46,8 +46,16 @@ class Preferences(context: Context, suffix: String = "") {
 
     val usualWalkKm: Double get() = prefs.getFloat(USUAL_WALK, WalkLength.DEFAULT_KM.toFloat()).toDouble()
 
+    val recordingSince: Long get() = prefs.getLong(RECORDING_SINCE, 0L)
+    var gapNotified: Long
+        get() = prefs.getLong(GAP_NOTIFIED, 0L)
+        set(value) = prefs.edit { putLong(GAP_NOTIFIED, value) }
+
     fun setStudyConsent(value: Boolean) = save(mutableStudyConsent, value) { putBoolean(STUDY, it) }
-    fun setRecording(value: Boolean) = save(mutableRecording, value) { putBoolean(RECORDING, it) }
+    fun setRecording(value: Boolean, now: Long = System.currentTimeMillis()) {
+        if (value && !recording.value) prefs.edit { putLong(RECORDING_SINCE, now) }
+        save(mutableRecording, value) { putBoolean(RECORDING, it) }
+    }
     fun setAlwaysAsked(value: Boolean) = save(mutableAlwaysAsked, value) { putBoolean(ALWAYS_ASKED, it) }
     fun setFoundSomethingNew(value: Boolean) = save(mutableFoundSomethingNew, value) { putBoolean(FOUND_NEW, it) }
     fun setInterests(value: Set<Interest>) = save(mutableInterests, value) { putStringSet(INTERESTS, it.map(Interest::name).toSet()).putBoolean(INTERESTS_ASKED, true) }
@@ -83,6 +91,8 @@ class Preferences(context: Context, suffix: String = "") {
         const val STUDY = "study_consent"
         const val RETENTION = "retention"
         const val RECORDING = "recording"
+        const val RECORDING_SINCE = "recording_since"
+        const val GAP_NOTIFIED = "gap_notified"
         const val SNOOZE = "reminder_snoozed_until"
         const val ALWAYS_ASKED = "always_location_asked"
         const val FOUND_NEW = "found_something_new"

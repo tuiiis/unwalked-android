@@ -34,10 +34,11 @@ flowchart LR
 
 ## S1. Recording stopped
 
-1. Recording is on but the phone has not delivered a location for 25 minutes
-2. The map shows an amber banner above it that pushes the map down: "Recording stopped 25 min ago"
-3. If battery saver is on, the main action opens the battery saver settings. Otherwise it opens location settings
-4. "Later" hides the banner until 9:00 the next morning
+1. Recording is on but the phone has not delivered a location for 10 minutes. An alarm checks this in the background, and Android may run it up to 10 minutes late
+2. A notification says "Recording stopped at 14:20" with the reason: no permission, location off, battery saver or unknown. Its button opens the matching settings
+3. The map shows an amber banner above it that pushes the map down: "Recording stopped 12 min ago", with the same reason and action
+4. "Later" hides the banner and the notification until 9:00 the next morning
+5. When locations arrive again, a silent notification names the whole gap: "No recording from 14:20 to 15:05". It also covers the time when the phone was off
 
 ## S2. Place recommendation
 

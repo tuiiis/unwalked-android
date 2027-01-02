@@ -37,6 +37,10 @@
             android:foregroundServiceType="location" />
 
         <receiver
+            android:name=".tracking.GapReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".tracking.BootReceiver"
             android:exported="true">
             <intent-filter>

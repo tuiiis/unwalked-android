@@ -47,6 +47,7 @@ import lt.unwalked.domain.route.LatLon
 import lt.unwalked.domain.route.WalkRoute
 import lt.unwalked.domain.stats.Gazetteer
 import lt.unwalked.domain.tracking.Streak
+import lt.unwalked.tracking.GapWatch
 import lt.unwalked.tracking.LocationService
 import okhttp3.OkHttpClient
 
@@ -139,6 +140,7 @@ class AppContainer(context: Context) {
     val walkedStreets: WalkedStreets by lazy { WalkedStreets(streetTiles, File(appContext.cacheDir, "walked")) }
     val chosenStreets: WalkedStreets by lazy { WalkedStreets(streetTiles) }
     val feedback: FeedbackRepository get() = account.feedback
+    val gapWatch: GapWatch get() = GapWatch(appContext, preferences, history.lastLiveFix)
 
     inner class Account(val suffix: String) {
         val database: UnwalkedDatabase by lazy { UnwalkedDatabase.create(appContext, suffix) }

@@ -135,6 +135,7 @@ import lt.unwalked.feature.walk.WalkActions
 import lt.unwalked.feature.walk.WalkScreen
 import lt.unwalked.feature.walk.WalkViewModel
 import lt.unwalked.tracking.CurrentPosition
+import lt.unwalked.tracking.GapReason
 import lt.unwalked.tracking.LocationService
 import lt.unwalked.tracking.Permissions
 import lt.unwalked.tracking.StartingPoint
@@ -546,7 +547,7 @@ private fun IntroRoute(container: AppContainer, nav: NavHostController) {
 private fun MapRoute(container: AppContainer, nav: NavHostController, calculator: StatsCalculator, discover: DiscoverViewModel) {
     val context = LocalContext.current
     val vm = rememberViewModel {
-        MapViewModel(container.history, container.preferences, container.activeWalk, { SystemState.batterySaver(context) }, calculator, container.routes, container.errors)
+        MapViewModel(container.history, container.preferences, container.activeWalk, { GapReason.of(context) }, calculator, container.routes, container.errors)
     }
     val state by vm.state.collectAsStateWithLifecycle()
     val suggestions by discover.state.collectAsStateWithLifecycle()
@@ -601,7 +602,7 @@ private fun MapRoute(container: AppContainer, nav: NavHostController, calculator
             onPeriod = vm::selectPeriod,
             onFindNew = vm::findSomethingNew,
             onStartRecording = { permissions.launch(Permissions.foreground) },
-            onFixRecording = { batterySaver -> if (batterySaver) SystemState.openBatterySaver(context) else SystemState.openLocationSettings(context) },
+            onFixRecording = { SystemState.openSettings(context, it.settings(context)) },
             onLater = vm::snoozeReminder,
             onEndWalk = vm::endWalk,
             onSkipStop = vm::skipStop,

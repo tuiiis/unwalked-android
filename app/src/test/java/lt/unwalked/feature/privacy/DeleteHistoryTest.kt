@@ -28,6 +28,7 @@ import lt.unwalked.domain.tracking.Fix
 import lt.unwalked.feature.map.MapViewModel
 import lt.unwalked.testing.FakeAuthRepository
 import lt.unwalked.testing.MainDispatcherRule
+import lt.unwalked.tracking.GapReason
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -88,7 +89,7 @@ class DeleteHistoryTest {
         val history = HistoryRepository(context, dao, H3Core.newInstance())
         val start = System.currentTimeMillis() - 600_000
         history.importSample(List(20) { Fix(start + it * 15_000L, 54.68 + it * 0.0002, 25.28, 5f) })
-        val vm = MapViewModel(history, Preferences(context), MutableStateFlow(null), { false }, StatsCalculator(childrenPerArea = 343), routes, ErrorReporter())
+        val vm = MapViewModel(history, Preferences(context), MutableStateFlow(null), { GapReason.Unknown }, StatsCalculator(childrenPerArea = 343), routes, ErrorReporter())
         val watching = launch(Dispatchers.Default) { vm.state.collect {} }
         withTimeout(5_000) { vm.state.first { it.streaks.isNotEmpty() } }
 

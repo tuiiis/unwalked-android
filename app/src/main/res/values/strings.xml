@@ -2,6 +2,11 @@
 <resources>
     <string name="app_name">Unwalked</string>
     <string name="channel_recording">Walk recording</string>
+    <string name="channel_gaps">Gaps in recording</string>
+    <string name="gap_stopped_title">Recording stopped at %1$s</string>
+    <string name="gap_on_map">Your map has a gap for this time.</string>
+    <string name="gap_ended_title">No recording from %1$s to %2$s</string>
+    <string name="gap_ended_text">The phone was off or did not share its location. Your map has a gap for this time.</string>
     <string name="channel_study">Study questions</string>
     <string name="study_question_title">Were you at %1$s?</string>
     <string name="study_question_text">Tap to answer. It helps the study.</string>

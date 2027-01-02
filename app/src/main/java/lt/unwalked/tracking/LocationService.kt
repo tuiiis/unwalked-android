@@ -19,6 +19,7 @@ import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import kotlinx.coroutines.flow.first
 import lt.unwalked.MainActivity
 import lt.unwalked.R
 import lt.unwalked.UnwalkedApplication
@@ -36,7 +37,10 @@ class LocationService : LifecycleService() {
         override fun onLocationResult(result: LocationResult) {
             val fixes = result.locations.map { Fix(it.time, it.latitude, it.longitude, it.accuracy) }
             lifecycleScope.launchCatching(container.errors) {
-                fixes.forEach { pipeline.accept(it) }
+                fixes.forEach {
+                    reportGapBefore(it)
+                    pipeline.accept(it)
+                }
                 checkVisits()
             }
         }
@@ -47,6 +51,7 @@ class LocationService : LifecycleService() {
         if (intent?.action == ACTION_TURN_OFF) account.preferences.setRecording(false)
         if (intent?.action == ACTION_STOP || intent?.action == ACTION_DISCARD || intent?.action == ACTION_TURN_OFF) {
             client.removeLocationUpdates(callback)
+            GapWatch.stop(this)
             if (intent.action != ACTION_DISCARD) lifecycleScope.launchCatching(container.errors) { pipeline.finish() }
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -60,7 +65,17 @@ class LocationService : LifecycleService() {
             return START_NOT_STICKY
         }
         requestUpdates()
+        lifecycleScope.launchCatching(container.errors) { container.gapWatch.start() }
         return START_STICKY
+    }
+
+    private var lastFix: Long? = null
+
+    private suspend fun reportGapBefore(fix: Fix) {
+        val previous = lastFix ?: account.history.lastLiveFix.first()
+        lastFix = maxOf(previous ?: 0L, fix.time)
+        val gap = RecordingStatusRules.gapBefore(fix.time, previous, account.preferences.recordingSince) ?: return
+        GapNotice(this).ended(gap)
     }
 
     private var lastVisitCheck = 0L
